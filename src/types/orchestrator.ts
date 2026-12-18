@@ -12,8 +12,8 @@ export type NavView =
 export type AppMode = 'LIVE' | 'DEMO';
 
 export type RoutingPolicy =
-  | 'Free-First + Paid Fallback'
-  | 'Strict Free / Local Only'
+  | 'CLI-First (Highest Quota Left)'
+  | 'Strict Local / CLI Only'
   | 'Lowest Latency'
   | 'Round-Robin Quota Balance';
 
@@ -34,6 +34,7 @@ export interface AgentAccount {
   providerId: string;
   providerName: string;
   tier: AgentTier;
+  planLabel?: string; // Real plan status e.g. PRO, MAX, OAUTH, PAID, LOCAL
   authStatus: 'Authenticated' | 'Cooldown' | 'Expired';
   cooldownSeconds?: number;
   remainingPct: number;
@@ -50,6 +51,7 @@ export interface AIAgent {
   provider: string;
   description: string;
   tier: AgentTier;
+  planLabel?: string;
   status: AgentStatus;
   enabled: boolean;
   cooldownSeconds?: number;
@@ -60,6 +62,10 @@ export interface AIAgent {
   spendUsed?: number;
   spendCap?: number;
   resetIn: string;
+  fiveHourLeftPct?: number;
+  fiveHourResetIn?: string;
+  weeklyLeftPct?: number;
+  weeklyResetIn?: string;
   missingBinary?: string;
   activeAccountId?: string;
   accountsCount: number;
@@ -142,17 +148,36 @@ export interface TaskRun {
   outputs?: StepOutput[];
 }
 
+export type ActivityStepKind = 'thought' | 'explore' | 'edit' | 'command';
+export type ActivityStepStatus = 'running' | 'done' | 'error';
+
+export interface ActivityStep {
+  id: string;
+  kind: ActivityStepKind;
+  status: ActivityStepStatus;
+  label: string;          // e.g. filename, command, or reasoning summary
+  detail?: string;        // full command, stdout/stderr, diff, or full thought
+  startedAtMs: number;
+  durationSec?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  activitySteps?: ActivityStep[];
   orchestration?: {
     summary: string;
+    model?: string;
+    tokensIn?: number;
+    tokensOut?: number;
+    estimatedTokens?: number;
+    costTier?: 'low' | 'medium' | 'high';
     stepsCount: number;
     durationSec: number;
     cost: string;
-    steps: { label: string; status: 'done' | 'streaming' }[];
+    steps: { label: string; status: 'done' | 'streaming' | 'upcoming' }[];
     mcpNote?: string;
   };
   codeBlock?: {

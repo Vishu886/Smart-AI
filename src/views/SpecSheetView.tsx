@@ -3,8 +3,16 @@ import { FullAgentStateCard, StatusBadge, TierBadge } from '../components/AgentC
 import { useOrchestrator } from '../context/OrchestratorContext';
 
 export const SpecSheetView: React.FC = () => {
-  const { accounts, signInAgent, toggleTheme } = useOrchestrator();
+  const { agents, accounts, signInAgent, toggleTheme } = useOrchestrator();
   const [selectedAcct, setSelectedAcct] = useState(accounts[0]?.id ?? '');
+
+  const agyAgent = agents.find((a) => a.id === 'agy-cli');
+  const agyLeftPct = agyAgent
+    ? Math.max(0, Math.round(((agyAgent.rpdLimit - agyAgent.rpdUsed) / agyAgent.rpdLimit) * 100))
+    : 100;
+  const agyMeta = agyAgent
+    ? `${agyLeftPct}% left • ${agyAgent.rpdUsed}/${agyAgent.rpdLimit} RPD • ${agyAgent.resetIn}`
+    : '100% left';
 
   const colorTokens = [
     { name: 'Canvas', hex: '#080D19', swatch: 'bg-[#080D19]' },
@@ -113,12 +121,12 @@ export const SpecSheetView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <FullAgentStateCard
             name="agy-cli"
-            status="READY"
+            status={agyAgent?.status ?? 'READY'}
             accounts={accounts.filter((a) => a.providerId === 'agy-cli')}
             selectedAccountId={selectedAcct}
             onSelectAccount={setSelectedAcct}
-            progressPct={91}
-            metaText="91% left • 182/200 RPD • 4h 12m"
+            progressPct={agyLeftPct}
+            metaText={agyMeta}
           />
           <FullAgentStateCard
             name="claude-cli"

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Clock, Database, ShieldCheck, XCircle } from 'lucide-react';
+import React from 'react';
+import { CheckCircle2, Clock, Cpu, ShieldCheck, XCircle } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 
 export const HistoryView: React.FC = () => {
@@ -60,25 +60,29 @@ export const SettingsView: React.FC = () => {
     setRoutingPolicy,
     autoRotateAccounts,
     setAutoRotateAccounts,
+    cooldownWindowSec,
+    setCooldownWindowSec,
     showToast,
   } = useOrchestrator();
 
-  const [dailyBudgetCap, setDailyBudgetCap] = useState('2.00');
-  const [cooldownWindow, setCooldownWindow] = useState('18');
+  const handleSave = () => {
+    localStorage.setItem('smart_ai_cooldown_sec', String(cooldownWindowSec));
+    showToast('Settings saved');
+  };
 
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
         <h1 className="text-[20px] font-semibold tracking-tight">Settings & Policy</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">
-          Configure Tauri IPC / SQLite persistence, failover cooldowns, and budget caps.
+          Configure CLI routing policy, 429 failover cooldowns, and local bridge mode.
         </p>
       </div>
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#A36AFF]" />
-          Routing & Quota Guardrails
+          CLI Routing & 429 Failover
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -92,8 +96,8 @@ export const SettingsView: React.FC = () => {
               aria-label="Default Routing Policy"
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px]"
             >
-              <option>Free-First + Paid Fallback</option>
-              <option>Strict Free / Local Only</option>
+              <option>CLI-First (Highest Quota Left)</option>
+              <option>Strict Local / CLI Only</option>
               <option>Lowest Latency</option>
               <option>Round-Robin Quota Balance</option>
             </select>
@@ -101,30 +105,20 @@ export const SettingsView: React.FC = () => {
 
           <div>
             <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
-              Paid API Daily Cap (USD)
-            </label>
-            <input
-              type="text"
-              value={dailyBudgetCap}
-              onChange={(e) => setDailyBudgetCap(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
               429 Cooldown Window (seconds)
             </label>
             <input
-              type="text"
-              value={cooldownWindow}
-              onChange={(e) => setCooldownWindow(e.target.value)}
+              type="number"
+              min={1}
+              max={600}
+              value={cooldownWindowSec}
+              onChange={(e) => setCooldownWindowSec(Math.max(1, Number(e.target.value) || 18))}
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]"
             />
           </div>
 
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-            <span className="text-[12px]">Auto-Rotate Accounts on 429</span>
+          <div className="sm:col-span-2 flex items-center justify-between p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
+            <span className="text-[12px]">Auto-Rotate / Failover on 429</span>
             <input
               type="checkbox"
               checked={autoRotateAccounts}
@@ -138,12 +132,12 @@ export const SettingsView: React.FC = () => {
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
-          <Database className="w-4 h-4 text-[#16C784]" />
+          <Cpu className="w-4 h-4 text-[#16C784]" />
           Runtime Backend & Persistence
         </h3>
         <p className="text-[12px] text-[var(--color-text-muted)]">
-          Switch between standalone offline demo state and Tauri IPC + SQLite (
-          <code className="font-mono text-[#A36AFF]">orchestrator.db</code>).
+          Switch between standalone offline demo mode and live local CLI execution via{' '}
+          <code className="font-mono text-[#A36AFF]">localBridge.cjs</code>.
         </p>
         <div className="flex items-center gap-3">
           <button
@@ -154,7 +148,7 @@ export const SettingsView: React.FC = () => {
                 : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
             }`}
           >
-            LIVE (Tauri IPC + SQLite)
+            LIVE (Local Bridge + Electron)
           </button>
           <button
             onClick={() => setAppMode('DEMO')}
@@ -170,7 +164,7 @@ export const SettingsView: React.FC = () => {
 
         <div className="pt-2">
           <button
-            onClick={() => showToast('Settings saved to orchestrator.db')}
+            onClick={handleSave}
             className="px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
           >
             Save Policy

@@ -405,7 +405,7 @@ export const AccountsView: React.FC = () => {
                       {acct.providerId}
                     </td>
                     <td className="py-2.5 px-3">
-                      <TierBadge tier={acct.tier} />
+                      <TierBadge tier={acct.tier} label={acct.planLabel} />
                     </td>
                     <td className={`py-2.5 px-3 font-medium ${statusColor}`}>
                       {acct.authStatus === 'Cooldown'

@@ -6,7 +6,7 @@ This document summarizes everything built so far in **Smart AI** (`d:\Ai app\Age
 
 ## 1. Repository & Version Info
 - **Product Name:** Smart AI — AI Agent Orchestrator (*Route • Run • Orchestrate • Monitor*)
-- **Package Name & Version:** `smart-ai` @ `1.1.0` (`package.json`)
+- **Package Name & Version:** `smart-ai` @ `1.3.0` (`package.json`)
 - **GitHub Repository:** `https://github.com/Vishu886/Smart-AI` (branch: `main`)
 - **Latest Pushed Commit:** `e7369ca` (`Add Smart AI logo, Electron desktop build, and Windows .exe`)
 - **Standing User Rule:** Every time application changes are made and pushed to GitHub, **bump the version** in `package.json` (and update the corresponding `Smart-AI-<version>.exe` artifact and `README.md` references when rebuilding).
@@ -18,7 +18,7 @@ This document summarizes everything built so far in **Smart AI** (`d:\Ai app\Age
 - **Desktop Wrapper:** Electron 35 + `electron-builder` 25 (`win` `portable` x64 target)
   - **Why Electron instead of Tauri:** `cargo` and `rustc` are installed on the host, but MSVC `link.exe` (Visual Studio Build Tools) is missing, so `cargo tauri build` fails at link time. `src-tauri/` was removed and replaced with `electron/main.cjs` + `electron/preload.cjs`.
   - **Windows Build Note:** `package.json` sets `"signAndEditExecutable": false` under `build.win` so `electron-builder` skips extracting `winCodeSign` (which fails on Windows without Admin/Developer Mode due to macOS `.dylib` symlinks).
-  - **Built Executable:** `release/Smart-AI-1.1.0.exe`. Rebuild with `npm run dist:win` after bumping version.
+  - **Built Executable:** `release/Smart-AI-1.3.0.exe`. Rebuild with `npm run dist:win` after bumping version.
 
 ---
 
@@ -29,7 +29,8 @@ d:\Ai app\Agent\
 │   ├── icon.ico                   # Multi-size Windows icon for .exe
 │   └── icon.png                   # 512x512 RGBA icon
 ├── electron/
-│   ├── main.cjs                   # Electron main process + IPC handlers (CLI scan, OAuth, API verify, Ollama, disk state)
+│   ├── localBridge.cjs            # Shared Node.js bridge (CLI scan, OAuth, API verify, Ollama, CLI execution)
+│   ├── main.cjs                   # Electron main process (delegates IPC to localBridge.cjs)
 │   └── preload.cjs                # Exposes window.smartAi IPC bridge via contextBridge
 ├── public/
 │   └── logo.png                   # 256x256 app logo (favicon & header)
@@ -39,9 +40,19 @@ d:\Ai app\Agent\
 ├── src/
 │   ├── assets/logo.png            # App logo asset
 │   ├── components/
+│   │   ├── AgentActivityFeed.tsx  # Real-time CLI Execution Log (auto-grouping, 1s timers, ctrl+o expand)
 │   │   ├── AgentCard.tsx          # CompactAgentCard + FullAgentStateCard (all 6 states) + Tier/Status badges
+│   │   ├── AgentLoopView.tsx     # 5-stage visual agent loop simulator (Context -> Verify)
 │   │   ├── AppShell.tsx           # Top status bar, LIVE/DEMO toggle, routing policy, editable user name, h-screen shell
-│   │   └── AutocompleteComposer.tsx # @MCP & /Plugin keyboard-navigable popovers + inline pills
+│   │   ├── AutocompleteComposer.tsx # @MCP & /Plugin keyboard-navigable popovers + inline pills
+│   │   ├── TaskPrioritizer.tsx    # DAG topological sort task builder & parallel execution waves
+│   │   └── TokenEstimator.tsx     # Prompt token estimator, sliders, compounding table & tips
+│   ├── core/
+│   │   ├── presets.ts             # Sample prompt & workflow presets for Planner
+│   │   ├── prioritizer.ts         # Phase-aware Kahn's topological sort & parallel wave grouping
+│   │   ├── routingProtocol.ts     # Tier 1/2/3 + effort-level classifier, 90% quota detector & handover generator
+│   │   ├── tokenizer.ts           # Prose/Code/Mixed token estimation & multi-turn compounding
+│   │   └── types.ts               # Core Planner TypeScript interfaces
 │   ├── context/
 │   │   └── OrchestratorContext.tsx # Global state, editable userName, clean chat/pins, real account linking
 │   ├── data/
@@ -56,6 +67,7 @@ d:\Ai app\Agent\
 │   │   ├── DashboardView.tsx      # Hero card (uses userName), 2x2 KPIs, 7 agents, Quick Actions, Usage charts, Activity
 │   │   ├── HistorySettingsView.tsx # Execution History & Settings/Policy views
 │   │   ├── McpServersView.tsx     # Register MCP form + Orchestrator & Discovered MCPs
+│   │   ├── PlannerView.tsx        # Token & Task Planner (TokenEstimator + TaskPrioritizer + AgentLoopView)
 │   │   ├── PluginsView.tsx        # New Custom Plugin form + Orchestrator & Discovered Plugins
 │   │   ├── SpecSheetView.tsx      # Component Spec Sheet (6/6 states, popovers, W3C tokens)
 │   │   └── TasksRoutingView.tsx   # Task Composer, Route Preview table, Live Trace, Step Outputs
@@ -77,13 +89,19 @@ d:\Ai app\Agent\
 - **Editable AI User Name:** Clicking `Hi, <Name>!` in the left sidebar (or `<Name>` in the Chat & Fleet footer) lets you edit the name the AI calls you. Saved to `localStorage` (`smart_ai_user_name`) and Electron disk state, and reflected across Dashboard (`Good Evening, <Name>!`), Chat (`Good evening, <Name>.`), and agent orchestration replies.
 - **Consistent UI Scale & Unified Sidebar:**
   - `AppShell` renders the exact same `220px` main left sidebar across **all** views—with editable `Hi, <Name>!`, all 9 nav items, and a persistent **New Chat + Pinned Projects + Chat History** section directly under **Spec & Tokens** with its own independent scroll container (`overflow-y-auto`). The `Go Premium` card was removed.
-  - `ChatView` has only the wide Center Chat Stage (with Project Composer + `Pin` button) and the right `Agent Fleet (7)` + `Usage (Today)` rail. `Pinned Projects` and `Chat History` start empty and persist in `localStorage`.
+  - `ChatView` renders `AgentActivityFeed` (`src/components/AgentActivityFeed.tsx`) chronologically below the user prompt and above the final response—streaming `thought` (`Thinking... Xs` / `Thought for Xs`), `explore`, `edit`, and `command` (`Running (...)` + `└ Running command... Xs` / `Ran (...)` / `Failed (...)`) with consecutive completed step auto-grouping, `ctrl+o` / click expand/collapse, and smart auto-scroll.
+  - `ChatView` responses use `MarkdownResponse` (`src/components/MarkdownResponse.tsx`): all fenced code blocks render in `CodeBlockPanel` (syntax-highlighted **Viewer** + editable **Editor** + **Copy** / **Download**), and writing/email/prompt/document responses render in `WritingBlockPanel` (editable title, **Rich View** / **Edit** with formatting toolbar, **Copy**, **Expand**, and `.md`/`.txt` export).
 - **Clean Starting State (Zero Pre-Filled Mock Accounts/Metrics):**
   - `INITIAL_ACCOUNTS`, `INITIAL_TASKS`, `INITIAL_CHAT_THREADS`, `INITIAL_PINNED_PROJECTS`, `INITIAL_ROUTE_PLAN`, `INITIAL_TRACE_LOGS`, and `INITIAL_STEP_OUTPUTS` in `src/data/mockData.ts` all start empty (`[]`).
   - `OrchestratorContext` uses `smart_ai_accounts_v2` in `localStorage` and filters to `isReal` accounts only, so no fake emails or mock accounts appear.
   - `DashboardView` and `ChatView` compute `Tasks Run`, `Requests`, `Tokens`, `Total Spend`, `Live Routing Activity`, and the **Agent Usage** donut chart + percentages (`agy-cli`, `claude-cli`, `chatgpt-cli`, `gemini-cli`) directly from actual `tasks` and `agents` (`rpdUsed`) state—starting at `0` / `0%` / `$0.00` / `Idle`.
 - **Real Account Linking, Live Inference & Folder Picker:**
-  - `AccountsView` includes **Sync Real CLIs** (Electron `scan-local-env`), **Verify** (OpenAI API key), **Test Local Endpoint** (Ollama), and **Add Another Account** / **Connect Provider** with an **API / Auth Key** field + **Get Key** link (`https://antigravity.google/` for Antigravity, `https://aistudio.google.com/apikey` for Gemini, `https://console.anthropic.com/settings/keys` for Claude, `https://platform.openai.com/api-keys` for OpenAI) + **Verify & Link Account** live validation.
+  - `electron/localBridge.cjs` + `vite.config.ts` (`localBridgePlugin()`) expose `/api/local/scan`, `/api/local/run`, `/api/local/run-stream` (SSE), `/api/local/login`, `/api/local/verify`, and `/api/local/ollama` in **both** Browser (`npm run dev`) and Electron (`.exe`, via `run-agent-stream` + `agent-stream-event` IPC).
+  - `runAgentPromptStream()` uses `spawn` with `agy -p <prompt> --output-format stream-json` to stream live thoughts (`○ Thought for Xs`), tool calls (`● Running (...)` / `● Ran (...)`), partial text deltas, and live step progress (`X/5 steps • Working...`) directly into **Chat & Fleet**.
+  - `syncLocalEnvironment()` automatically detects installed CLIs (`agy`, `claude`, `codex`, `gemini`, `ollama`), reads active `~/.gemini/google_accounts.json` and `~/.claude.json` sessions, discovers local MCPs/plugins, and marks ready CLIs as `READY` without requiring manual key re-entry.
+  - `AccountsView` shows real plan tiers (`PRO` from `~/.claude.json`, `PERSONAL` from `~/.gemini/settings.json`), live 5h/weekly quotas (`agy usage --json`), and supports `forceNew` multi-account login, **Verify** (OpenAI API key), **Test Local Endpoint** (Ollama), and **Add Another Account** / **Connect Provider** with **API / Auth Key** validation.
+  - `DashboardView` **Managed AI Agents** cards display live **5h Limit Left** and **Weekly Left** progress bars for every agent.
+  - `AppShell` displays a **90% Quota Threshold Reached** banner when any active agent has ≤10% quota remaining, with 1-click **Generate HANDOVER.md & Copy Prompt** (`/api/local/save-handover` / Electron IPC).
   - `src/utils/realBridge.ts` (`runRealInference`) executes real prompts directly in both Browser and Electron against Gemini (`gemini-2.5-flash`), OpenAI (`gpt-4o-mini`), Anthropic (`claude-3-5-haiku-latest`), Ollama (`llama3.2`), or local CLI binaries in Electron. When no valid key is linked, `ChatView` clearly reports `Missing live credentials` instead of returning canned mock replies.
   - `ChatView` **Choose folder** opens Electron's native directory dialog when in the `.exe`, or `window.showDirectoryPicker()` / `<input webkitdirectory>` in the browser.
   - **Native Folder Picker:** `Choose folder` in `ChatView` opens Electron's native directory dialog when running in the desktop app.

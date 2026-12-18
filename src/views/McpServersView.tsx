@@ -5,7 +5,7 @@ import { useOrchestrator } from '../context/OrchestratorContext';
 const AGENT_OPTIONS = ['claude-cli', 'agy-cli', 'chatgpt-cli', 'gemini-cli'];
 
 export const McpServersView: React.FC = () => {
-  const { mcps, addMcp, toggleMcp, removeMcp, showToast } = useOrchestrator();
+  const { mcps, addMcp, toggleMcp, removeMcp, syncLocalEnvironment } = useOrchestrator();
 
   const [filter, setFilter] = useState<'all' | 'agy' | 'claude' | 'codex' | 'orchestrator'>('all');
   const [showForm, setShowForm] = useState(true);
@@ -68,7 +68,7 @@ export const McpServersView: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => showToast('Synced MCP configs from ~/.agy/mcp_config.json & ~/.claude.json')}
+            onClick={syncLocalEnvironment}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-card)] hover:bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />

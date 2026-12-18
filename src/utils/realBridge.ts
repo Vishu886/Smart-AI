@@ -1,21 +1,75 @@
+export interface DiscoveredMcp {
+  id: string;
+  name: string;
+  trigger: string;
+  transport: 'stdio' | 'http';
+  commandOrUrl: string;
+  source: 'agy' | 'claude' | 'codex';
+}
+
+export interface DiscoveredPlugin {
+  id: string;
+  name: string;
+  trigger: string;
+  source: 'agy' | 'claude';
+}
+
 export interface LocalEnvScanResult {
   binaries: Record<string, string | null>;
   configs: {
+    googleAccount?: string | null;
+    agyAuthenticated?: boolean;
+    agyPlan?: string;
     claudeAccount: string | null;
+    claudePlan?: string;
     geminiAuthenticated: boolean;
     codexAuthenticated: boolean;
     agyMcpCount: number;
     ollamaModels: string[];
+    discoveredMcps?: DiscoveredMcp[];
+    discoveredPlugins?: DiscoveredPlugin[];
   };
+}
+
+export interface AgentStreamEvent {
+  type: 'thought' | 'tool' | 'delta' | 'tick' | 'done';
+  kind?: 'thought' | 'explore' | 'edit' | 'command';
+  text?: string;
+  detail?: string;
+  status?: 'running' | 'done' | 'error';
+  label?: string;
+  elapsedSec?: number;
+  ok?: boolean;
+  output?: string;
+  modelUsed?: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  thinkingTokens?: number;
+  error?: string;
+}
+
+export interface LiveUsageResult {
+  ok: boolean;
+  agy?: {
+    fiveHourRemainingPct: number | null;
+    fiveHourResetIn: string;
+    weeklyRemainingPct: number | null;
+    weeklyResetIn: string;
+  };
+  error?: string;
 }
 
 interface SmartAiElectronApi {
   isElectron: boolean;
   scanLocalEnv: () => Promise<LocalEnvScanResult>;
+  getLiveUsage?: () => Promise<LiveUsageResult>;
   verifyApiKey: (payload: { provider: 'openai' | 'anthropic' | 'gemini'; apiKey: string }) => Promise<{ ok: boolean; count?: number; error?: string }>;
   testOllama: (url: string) => Promise<{ ok: boolean; models?: string[]; error?: string }>;
-  triggerCliLogin: (providerId: string) => Promise<{ ok: boolean; method?: string; message?: string }>;
-  runAgentPrompt: (payload: { agentId: string; prompt: string; apiKey?: string; endpointUrl?: string }) => Promise<{ ok: boolean; output?: string; tokensIn?: number; tokensOut?: number; error?: string }>;
+  triggerCliLogin: (providerId: string, forceNew?: boolean) => Promise<{ ok: boolean; method?: string; message?: string }>;
+  runAgentPrompt: (payload: { agentId: string; prompt: string; apiKey?: string; endpointUrl?: string; folderPath?: string }) => Promise<{ ok: boolean; output?: string; modelUsed?: string; tokensIn?: number; tokensOut?: number; error?: string }>;
+  runAgentStream?: (payload: { agentId: string; prompt: string; apiKey?: string; endpointUrl?: string; folderPath?: string }) => Promise<{ ok: boolean; output?: string; modelUsed?: string; tokensIn?: number; tokensOut?: number; thinkingTokens?: number; error?: string }>;
+  onAgentStream?: (cb: (evt: AgentStreamEvent) => void) => () => void;
+  saveHandover?: (payload: { content: string; folderPath?: string }) => Promise<{ ok: boolean; path?: string; error?: string }>;
   selectFolder: () => Promise<string | null>;
   loadDiskState: () => Promise<Record<string, unknown> | null>;
   saveDiskState: (data: Record<string, unknown>) => Promise<{ ok: boolean }>;
@@ -33,6 +87,45 @@ export const isElectronRuntime = (): boolean => Boolean(window.smartAi?.isElectr
 export async function scanLocalEnvironment(): Promise<LocalEnvScanResult | null> {
   if (window.smartAi?.scanLocalEnv) {
     return window.smartAi.scanLocalEnv();
+  }
+  try {
+    const res = await fetch('/api/local/scan');
+    if (res.ok) return (await res.json()) as LocalEnvScanResult;
+  } catch {
+    // ignore when served statically without Vite local bridge
+  }
+  return null;
+}
+
+export async function saveHandoverToDisk(
+  content: string,
+  folderPath?: string
+): Promise<{ ok: boolean; path?: string }> {
+  if (window.smartAi?.saveHandover) {
+    return window.smartAi.saveHandover({ content, folderPath });
+  }
+  try {
+    const res = await fetch('/api/local/save-handover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, folderPath }),
+    });
+    if (res.ok) return (await res.json()) as { ok: boolean; path?: string };
+  } catch {
+    // ignore if static
+  }
+  return { ok: false };
+}
+
+export async function fetchLiveUsage(): Promise<LiveUsageResult | null> {
+  if (window.smartAi?.getLiveUsage) {
+    return window.smartAi.getLiveUsage();
+  }
+  try {
+    const res = await fetch('/api/local/usage');
+    if (res.ok) return (await res.json()) as LiveUsageResult;
+  } catch {
+    // ignore if static
   }
   return null;
 }
@@ -102,19 +195,43 @@ export async function runRealInference(params: {
   userName: string;
   apiKey?: string;
   endpointUrl?: string;
+  folderPath?: string;
   modelName?: string;
-}): Promise<{ ok: boolean; output?: string; tokensIn?: number; tokensOut?: number; error?: string }> {
-  const { providerId, prompt, userName, apiKey, endpointUrl, modelName } = params;
+}): Promise<{ ok: boolean; output?: string; modelUsed?: string; tokensIn?: number; tokensOut?: number; error?: string }> {
+  const { providerId, prompt, userName, apiKey, endpointUrl, folderPath, modelName } = params;
   const systemInstruction = `You are Smart AI, an intelligent AI orchestrator. Address the user as ${userName}. Be concise and helpful.`;
 
-  // Try Electron IPC first if available for CLI binaries
+  // 1) Try Electron IPC first if available for CLI binaries
   if (window.smartAi?.runAgentPrompt && !apiKey && providerId !== 'ollama-local') {
     const res = await window.smartAi.runAgentPrompt({
       agentId: providerId,
       prompt: `${systemInstruction}\n\nUser: ${prompt}`,
       endpointUrl,
+      folderPath,
     });
     if (res.ok) return res;
+  }
+
+  // 2) Try Vite local bridge (/api/local/run) in browser mode for local CLIs
+  if (!window.smartAi && !apiKey && providerId !== 'ollama-local') {
+    try {
+      const res = await fetch('/api/local/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentId: providerId,
+          prompt: `${systemInstruction}\n\nUser: ${prompt}`,
+          endpointUrl,
+          folderPath,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok) return data;
+      }
+    } catch {
+      // fall through to direct API checks
+    }
   }
 
   try {
@@ -139,6 +256,7 @@ export async function runRealInference(params: {
       return {
         ok: true,
         output: text,
+        modelUsed: 'gemini-2.5-flash',
         tokensIn: data.usageMetadata?.promptTokenCount || 0,
         tokensOut: data.usageMetadata?.candidatesTokenCount || 0,
       };
@@ -166,6 +284,7 @@ export async function runRealInference(params: {
       return {
         ok: true,
         output: data.choices?.[0]?.message?.content || '',
+        modelUsed: 'gpt-4o-mini',
         tokensIn: data.usage?.prompt_tokens || 0,
         tokensOut: data.usage?.completion_tokens || 0,
       };
@@ -193,6 +312,7 @@ export async function runRealInference(params: {
       return {
         ok: true,
         output: data.content?.[0]?.text || '',
+        modelUsed: 'claude-3-5-haiku-latest',
         tokensIn: data.usage?.input_tokens || 0,
         tokensOut: data.usage?.output_tokens || 0,
       };
@@ -218,6 +338,7 @@ export async function runRealInference(params: {
       return {
         ok: true,
         output: data.message?.content || '',
+        modelUsed: modelName || 'llama3.2 (Ollama)',
         tokensIn: data.prompt_eval_count || 0,
         tokensOut: data.eval_count || 0,
       };
@@ -232,10 +353,116 @@ export async function runRealInference(params: {
   }
 }
 
-export async function triggerRealOAuth(providerId: string): Promise<{ ok: boolean; message: string }> {
+export async function runRealInferenceStream(
+  params: {
+    providerId: string;
+    prompt: string;
+    userName: string;
+    apiKey?: string;
+    endpointUrl?: string;
+    folderPath?: string;
+  },
+  onEvent: (evt: AgentStreamEvent) => void
+): Promise<{ ok: boolean; output?: string; modelUsed?: string; tokensIn?: number; tokensOut?: number; thinkingTokens?: number; error?: string }> {
+  const { providerId, prompt, userName, apiKey, endpointUrl, folderPath } = params;
+  const systemInstruction = `You are Smart AI, an intelligent AI orchestrator. Address the user as ${userName}. Be concise and helpful.`;
+
+  // 1) Electron IPC streaming
+  if (window.smartAi?.runAgentStream && window.smartAi?.onAgentStream && !apiKey && providerId !== 'ollama-local') {
+    const unsub = window.smartAi.onAgentStream(onEvent);
+    try {
+      return await window.smartAi.runAgentStream({
+        agentId: providerId,
+        prompt: `${systemInstruction}\n\nUser: ${prompt}`,
+        endpointUrl,
+        folderPath,
+      });
+    } finally {
+      unsub();
+    }
+  }
+
+  // 2) Vite SSE streaming (/api/local/run-stream) in browser mode
+  if (!window.smartAi && !apiKey && providerId !== 'ollama-local') {
+    try {
+      const res = await fetch('/api/local/run-stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentId: providerId,
+          prompt: `${systemInstruction}\n\nUser: ${prompt}`,
+          endpointUrl,
+          folderPath,
+        }),
+      });
+      if (res.ok && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let finalDone: AgentStreamEvent | null = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            const line = part.trim();
+            if (!line.startsWith('data:')) continue;
+            try {
+              const evt = JSON.parse(line.slice(5).trim()) as AgentStreamEvent;
+              onEvent(evt);
+              if (evt.type === 'done') finalDone = evt;
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
+        }
+        if (finalDone) {
+          return {
+            ok: Boolean(finalDone.ok),
+            output: finalDone.output,
+            modelUsed: finalDone.modelUsed,
+            tokensIn: finalDone.tokensIn,
+            tokensOut: finalDone.tokensOut,
+            thinkingTokens: finalDone.thinkingTokens,
+            error: finalDone.error,
+          };
+        }
+      }
+    } catch {
+      // fall back to non-streaming
+    }
+  }
+
+  onEvent({ type: 'thought', text: `Preparing ${providerId} request...`, elapsedSec: 0.1 });
+  onEvent({ type: 'tool', status: 'running', label: `${providerId} inference`, elapsedSec: 0.2 });
+  const res = await runRealInference(params);
+  onEvent({ type: 'tool', status: 'done', label: `${providerId} inference`, elapsedSec: 0.5 });
+  return res;
+}
+
+export async function triggerRealOAuth(
+  providerId: string,
+  forceNew = true
+): Promise<{ ok: boolean; message: string }> {
   if (window.smartAi?.triggerCliLogin) {
-    const res = await window.smartAi.triggerCliLogin(providerId);
+    const res = await window.smartAi.triggerCliLogin(providerId, forceNew);
     return { ok: res.ok, message: res.message || 'Launched OAuth sign-in' };
+  }
+  try {
+    const res = await fetch('/api/local/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId, forceNew }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok) return { ok: true, message: data.message || 'Launched OAuth sign-in' };
+    }
+  } catch {
+    // fallback to browser portal
   }
   const urls: Record<string, string> = {
     'agy-cli': 'https://antigravity.google/',

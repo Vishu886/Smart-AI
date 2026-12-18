@@ -6,7 +6,7 @@ import { PluginHook } from '../types/orchestrator';
 const TARGET_AGENT_OPTIONS = ['agy-cli', 'claude-cli', 'gemini-cli', 'chatgpt-cli'];
 
 export const PluginsView: React.FC = () => {
-  const { plugins, addPlugin, togglePlugin, removePlugin, showToast } = useOrchestrator();
+  const { plugins, addPlugin, togglePlugin, removePlugin, syncLocalEnvironment } = useOrchestrator();
 
   const [showForm, setShowForm] = useState(true);
   const [name, setName] = useState('Pre-Prompt Rust Clippy Lint');
@@ -53,7 +53,7 @@ export const PluginsView: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => showToast('Synced 2 local CLI plugins from ~/.agy and ~/.claude')}
+            onClick={syncLocalEnvironment}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-card)] hover:bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />

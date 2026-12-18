@@ -4,11 +4,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Code2,
   Copy,
   Edit3,
   Folder,
-  FolderPlus,
   Mic,
   Pin,
   Plus,
@@ -19,6 +17,11 @@ import {
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { AutocompleteComposer, HighlightedTokens } from '../components/AutocompleteComposer';
+import { AgentActivityFeed } from '../components/AgentActivityFeed';
+import { CodeBlockPanel } from '../components/CodeBlockPanel';
+import { MarkdownResponse } from '../components/MarkdownResponse';
+import { estimateTokens } from '../core/tokenizer';
+import { classifyPromptTier } from '../core/routingProtocol';
 
 export const ChatView: React.FC = () => {
   const {
@@ -29,6 +32,8 @@ export const ChatView: React.FC = () => {
     chatThreads,
     activeChatId,
     sendChatMessage,
+    isSendingChat,
+    liveChatStatus,
     showToast,
   } = useOrchestrator();
 
@@ -37,8 +42,6 @@ export const ChatView: React.FC = () => {
   const [folderExpanded, setFolderExpanded] = useState(true);
   const [folderPath, setFolderPath] = useState(activeThread?.folderPath || '~/Projects/smart-ai');
   const [routeMode, setRouteMode] = useState('Auto Route (Best Free)');
-  const [copiedCode, setCopiedCode] = useState(false);
-
   const dirInputRef = React.useRef<HTMLInputElement>(null);
 
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
@@ -47,17 +50,27 @@ export const ChatView: React.FC = () => {
   const totalTokens = tasks.reduce((sum, t) => sum + t.tokens, 0);
   const totalSpend = agents.reduce((sum, a) => sum + (a.spendUsed ?? 0), 0);
 
+  // Real-time token estimate as the user types in Chat
+  const livePromptEstimate = React.useMemo(() => {
+    const hasCode = /```|function\s|const\s|import\s|class\s|\.tsx|\.ts|\.rs/i.test(composerText);
+    const toolMentions = (composerText.match(/(@[a-zA-Z0-9_-]+|\/[a-zA-Z0-9_-]+)/g) || []).length;
+    return estimateTokens({
+      prompt: composerText,
+      contentMode: hasCode ? 'code' : 'mixed',
+      overheadTokens: 2500,
+      historyTokens: 0,
+      roundTrips: Math.max(1, 1 + toolMentions),
+      avgToolOutputTokens: 600,
+      avgModelOutputTokens: 350,
+    });
+  }, [composerText]);
+
+  const liveTier = React.useMemo(() => classifyPromptTier(composerText), [composerText]);
+
   const handleSend = () => {
     if (!composerText.trim()) return;
     sendChatMessage(composerText, folderPath, routeMode);
     setComposerText('');
-  };
-
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(true);
-    showToast('Code copied to clipboard');
-    setTimeout(() => setCopiedCode(false), 1500);
   };
 
   const handleChooseFolder = async () => {
@@ -141,7 +154,7 @@ export const ChatView: React.FC = () => {
           ) : (
             /* Active Conversation */
             <div className="max-w-3xl mx-auto space-y-5">
-              {activeThread.messages.map((msg) =>
+              {activeThread.messages.map((msg, msgIdx) =>
                 msg.role === 'user' ? (
                   <div key={msg.id} className="flex justify-end">
                     <div className="max-w-[85%] p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[13px]">
@@ -153,29 +166,26 @@ export const ChatView: React.FC = () => {
                     {msg.orchestration && (
                       <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                          <span className="inline-flex items-center gap-2 font-medium">
-                            <span className="w-2 h-2 rounded-full bg-[#16C784]" />
-                            {msg.orchestration.summary}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-2 font-medium">
+                              <span className="w-2 h-2 rounded-full bg-[#16C784]" />
+                              {msg.orchestration.summary}
+                            </span>
+                            {msg.orchestration.model && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[11px]">
+                                Model: {msg.orchestration.model}
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                            {msg.orchestration.tokensIn !== undefined && msg.orchestration.tokensOut !== undefined
+                              ? `${msg.orchestration.tokensIn.toLocaleString()} in + ${msg.orchestration.tokensOut.toLocaleString()} out (${(
+                                  msg.orchestration.tokensIn + msg.orchestration.tokensOut
+                                ).toLocaleString()} tok) • `
+                              : ''}
                             {msg.orchestration.stepsCount} steps • {msg.orchestration.durationSec}s •{' '}
                             {msg.orchestration.cost}
                           </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {msg.orchestration.steps.map((st, idx) => (
-                            <span
-                              key={idx}
-                              className={`px-2.5 py-1 rounded-full font-mono text-[11px] border ${
-                                st.status === 'done'
-                                  ? 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30'
-                                  : 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/30'
-                              }`}
-                            >
-                              {st.status === 'done' ? '✓' : '◷'} {st.label}
-                            </span>
-                          ))}
                         </div>
 
                         {msg.orchestration.mcpNote && (
@@ -186,31 +196,27 @@ export const ChatView: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="text-[13px] leading-relaxed text-[#E2E8F0]">{msg.content}</div>
+                    {msg.activitySteps && msg.activitySteps.length > 0 && (
+                      <AgentActivityFeed steps={msg.activitySteps} isStreaming={false} defaultCollapsed />
+                    )}
+
+                    <MarkdownResponse
+                      content={msg.content}
+                      userPrompt={
+                        msgIdx > 0 && activeThread.messages[msgIdx - 1]?.role === 'user'
+                          ? activeThread.messages[msgIdx - 1].content
+                          : ''
+                      }
+                      onToast={showToast}
+                    />
 
                     {msg.codeBlock && (
-                      <div className="rounded-xl bg-[#0B1120] border border-[var(--color-border-hairline)] overflow-hidden">
-                        <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)] flex items-center justify-between text-[11px] font-mono text-[var(--color-text-muted)]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Code2 className="w-3.5 h-3.5 text-[#A36AFF]" />
-                            {msg.codeBlock.filename}
-                          </span>
-                          <button
-                            onClick={() => handleCopyCode(msg.codeBlock!.code)}
-                            className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
-                          >
-                            {copiedCode ? (
-                              <Check className="w-3 h-3 text-[#16C784]" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            Copy
-                          </button>
-                        </div>
-                        <pre className="p-3.5 font-mono text-[12px] overflow-x-auto text-[#E2E8F0]">
-                          <code>{msg.codeBlock.code}</code>
-                        </pre>
-                      </div>
+                      <CodeBlockPanel
+                        initialCode={msg.codeBlock.code}
+                        language={msg.codeBlock.language}
+                        filename={msg.codeBlock.filename}
+                        onCopyToast={showToast}
+                      />
                     )}
 
                     <div className="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
@@ -239,6 +245,34 @@ export const ChatView: React.FC = () => {
                   </div>
                 )
               )}
+
+              {/* Live In-Progress Status + Activity Feed */}
+              {isSendingChat && liveChatStatus && (
+                <div className="space-y-2.5">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[var(--color-card)] border border-[#8755F5]/60 font-mono text-[12px] flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[#E2E8F0]">
+                      <span className="w-2 h-2 rounded-full bg-[#F4B740] animate-pulse" />
+                      {liveChatStatus.currentAction}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--color-elevated)] text-[var(--color-text-muted)] border border-[var(--color-border-hairline)] text-[11px]">
+                        Est. ~{liveChatStatus.estimatedTokens.toLocaleString()} tok ({liveChatStatus.costTier.toUpperCase()})
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 text-[11px]">
+                        Model: {liveChatStatus.modelLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <AgentActivityFeed steps={liveChatStatus.activitySteps} isStreaming={true} />
+
+                  {liveChatStatus.streamingText && (
+                    <div className="p-3.5 rounded-xl bg-[var(--color-card)]/60 border border-[var(--color-border-subtle)] font-sans text-[13px] text-[#E2E8F0] whitespace-pre-wrap">
+                      {liveChatStatus.streamingText}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -264,13 +298,30 @@ export const ChatView: React.FC = () => {
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={folderPath}
-                    onChange={(e) => setFolderPath(e.target.value)}
-                    aria-label="Project folder path"
-                    className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]"
-                  />
+                  <div className="relative flex-1 min-w-[180px]">
+                    <input
+                      type="text"
+                      value={folderPath}
+                      onChange={(e) => setFolderPath(e.target.value)}
+                      placeholder="No folder selected (optional)"
+                      aria-label="Project folder path"
+                      className="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+                    />
+                    {folderPath && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFolderPath('');
+                          showToast('Cleared project folder');
+                        }}
+                        title="Clear folder location"
+                        aria-label="Clear folder location"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <button
                     onClick={handleChooseFolder}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
@@ -293,28 +344,35 @@ export const ChatView: React.FC = () => {
                     <Pin className="w-3.5 h-3.5 text-[#A36AFF]" />
                     Pin
                   </button>
-                  <button
-                    onClick={() => setFolderPath('~/Projects/new-orchestrated-app')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5" />
-                    New folder
-                  </button>
                 </div>
               </div>
             ) : (
               <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] text-[12px]">
                 <div className="flex items-center gap-2 font-mono">
                   <span className="px-2 py-0.5 rounded bg-[#231B42] text-[#A36AFF] font-sans">Project</span>
-                  <span>{folderPath}</span>
+                  <span>{folderPath || 'No folder selected'}</span>
                 </div>
-                <button
-                  onClick={() => setFolderExpanded(true)}
-                  className="text-[#A36AFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  Change
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {folderPath && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFolderPath('');
+                        showToast('Cleared project folder');
+                      }}
+                      className="text-[var(--color-text-muted)] hover:text-[#F05868] text-[11px] cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setFolderExpanded(true)}
+                    className="text-[#A36AFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    Change
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -341,13 +399,39 @@ export const ChatView: React.FC = () => {
                   aria-label="Chat routing mode"
                   className="px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px]"
                 >
-                  <option>Auto Route (Best Free)</option>
-                  <option>agy-cli (Local)</option>
-                  <option>claude-cli (acct-2)</option>
+                  <option value="Auto Route (Best Free)">Auto Route (Best Free)</option>
+                  {agents.map((ag) => (
+                    <option key={ag.id} value={ag.id}>
+                      {ag.id} ({ag.status === 'READY' ? 'Ready' : ag.status.toLowerCase()})
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div className="flex items-center gap-2">
+                {composerText.trim().length > 0 && (
+                  <>
+                    <span
+                      className="px-2 py-0.5 rounded-full font-mono text-[10px] border bg-[#231B42] text-[#A36AFF] border-[#8755F5]/40"
+                      title={`${liveTier.agentRole} (${liveTier.effortLevel}): ${liveTier.reason}`}
+                    >
+                      {liveTier.tier} • {liveTier.effortLevel}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
+                      livePromptEstimate.costTier === 'low'
+                        ? 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30'
+                        : livePromptEstimate.costTier === 'medium'
+                        ? 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/30'
+                        : 'bg-[#2E151E] text-[#F05868] border-[#F05868]/30'
+                    }`}
+                    title={livePromptEstimate.tips[0]}
+                  >
+                    Est. ~{livePromptEstimate.grandTotalTokens.toLocaleString()} tok •{' '}
+                    {livePromptEstimate.costTier.toUpperCase()}
+                    </span>
+                  </>
+                )}
                 <button
                   onClick={() => showToast('Voice input ready')}
                   className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"

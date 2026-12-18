@@ -28,6 +28,7 @@ import {
   Folder,
   Trash2,
   X as XIcon,
+  AlertTriangle,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { NavView, RoutingPolicy } from '../types/orchestrator';
@@ -49,8 +50,8 @@ const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ class
 ];
 
 const POLICIES: RoutingPolicy[] = [
-  'Free-First + Paid Fallback',
-  'Strict Free / Local Only',
+  'CLI-First (Highest Quota Left)',
+  'Strict Local / CLI Only',
   'Lowest Latency',
   'Round-Robin Quota Balance',
 ];
@@ -69,6 +70,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     setRoutingPolicy,
     agents,
     resetQuotas,
+    quotaAlerts,
+    generateAndSaveHandover,
     pinnedProjects,
     unpinProject,
     chatThreads,
@@ -220,7 +223,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           {/* Mock Window Controls */}
           <div className="hidden sm:flex items-center gap-3 text-[var(--color-text-muted)]">
             <span className="text-[11px] font-mono">
-              {appMode === 'LIVE' ? 'IPC: Tauri + SQLite' : 'Sandbox: In-Memory'}
+              {appMode === 'LIVE'
+                ? window.smartAi
+                  ? 'IPC: Electron + Local Bridge'
+                  : 'Bridge: Local CLIs'
+                : 'Sandbox: Offline'}
             </span>
             <div className="flex items-center gap-1.5">
               <button className="p-1 hover:text-white cursor-pointer" aria-label="Minimize">
@@ -235,6 +242,25 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           </div>
         </div>
+
+        {/* 90% Quota Threshold & Automated Handover Banner */}
+        {quotaAlerts.length > 0 && (
+          <div className="px-4 py-1.5 border-t border-[#F4B740]/40 bg-[#2B2214] text-[#F4B740] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                <strong>90% Quota Threshold Reached:</strong>{' '}
+                {quotaAlerts.map((a) => `${a.agentId} (${a.usedPct}% used • ${a.windowLabel})`).join(', ')}
+              </span>
+            </div>
+            <button
+              onClick={() => generateAndSaveHandover()}
+              className="px-2.5 py-1 rounded-md bg-[#F4B740] text-[#080D19] font-semibold text-[11px] hover:opacity-90 cursor-pointer"
+            >
+              Generate HANDOVER.md & Copy Prompt
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main Body — unified sidebar across ALL views */}

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   AIAgent,
+  ActivityStep,
   AgentAccount,
   AppMode,
   ChatThread,
@@ -26,12 +27,24 @@ import {
   INITIAL_TRACE_LOGS,
 } from '../data/mockData';
 import {
+  fetchLiveUsage,
   runRealInference,
+  runRealInferenceStream,
+  saveHandoverToDisk,
   scanLocalEnvironment,
   testRealOllama,
   triggerRealOAuth,
   verifyRealApiKey,
 } from '../utils/realBridge';
+import { estimateTokens } from '../core/tokenizer';
+import { scheduleTasks } from '../core/prioritizer';
+import {
+  HANDOVER_COPY_PROMPT,
+  QuotaAlert,
+  buildHandoverMarkdown,
+  classifyPromptTier,
+  detectQuotaAlerts,
+} from '../core/routingProtocol';
 
 interface OrchestratorContextValue {
   userName: string;
@@ -48,6 +61,10 @@ interface OrchestratorContextValue {
   setSearchQuery: (q: string) => void;
   autoRotateAccounts: boolean;
   setAutoRotateAccounts: (v: boolean) => void;
+  cooldownWindowSec: number;
+  setCooldownWindowSec: (s: number) => void;
+  quotaAlerts: QuotaAlert[];
+  generateAndSaveHandover: (folderPath?: string) => Promise<void>;
 
   agents: AIAgent[];
   toggleAgentEnabled: (id: string) => void;
@@ -95,6 +112,21 @@ interface OrchestratorContextValue {
   createNewChat: () => void;
   deleteChat: (id: string) => void;
   sendChatMessage: (content: string, folderPath: string, routeMode: string) => void;
+  isSendingChat: boolean;
+  liveChatStatus: {
+    agentId: string;
+    modelLabel: string;
+    currentAction: string;
+    thoughtText: string;
+    elapsedSec: number;
+    streamingText: string;
+    activityLog: { status: 'running' | 'done'; label: string }[];
+    activitySteps: ActivityStep[];
+    estimatedTokens: number;
+    costTier: 'low' | 'medium' | 'high';
+    wavesCount: number;
+    steps: { label: string; status: 'done' | 'streaming' | 'upcoming' }[];
+  } | null;
 
   toast: string | null;
   showToast: (msg: string) => void;
@@ -133,9 +165,13 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const saved = localStorage.getItem('orchestrator_theme');
     return saved === 'light' ? 'light' : 'dark';
   });
-  const [routingPolicy, setRoutingPolicy] = useState<RoutingPolicy>('Free-First + Paid Fallback');
+  const [routingPolicy, setRoutingPolicy] = useState<RoutingPolicy>('CLI-First (Highest Quota Left)');
   const [searchQuery, setSearchQuery] = useState('');
   const [autoRotateAccounts, setAutoRotateAccounts] = useState(true);
+  const [cooldownWindowSec, setCooldownWindowSec] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('smart_ai_cooldown_sec'));
+    return Number.isFinite(saved) && saved > 0 ? saved : 18;
+  });
 
   const [openAiKey, setOpenAiKeyState] = useState<string>(() => {
     return localStorage.getItem('smart_ai_openai_key') || '';
@@ -167,11 +203,49 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const saved = readLocalJson<ChatThread[]>('smart_ai_chat_threads', INITIAL_CHAT_THREADS);
     return saved[0]?.id ?? null;
   });
+  const [isSendingChat, setIsSendingChat] = useState(false);
+  const [liveChatStatus, setLiveChatStatus] = useState<OrchestratorContextValue['liveChatStatus']>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3000);
+  };
+
+  const quotaAlerts = useMemo(() => detectQuotaAlerts(agents), [agents]);
+
+  const generateAndSaveHandover = async (folderPath?: string) => {
+    const activeThread = chatThreads.find((t) => t.id === activeChatId);
+    const lastUserMsg = [...(activeThread?.messages ?? [])].reverse().find((m) => m.role === 'user');
+    const md = buildHandoverMarkdown({
+      userName,
+      lastPrompt: lastUserMsg?.content || tasks[0]?.prompt || '',
+      agents,
+      accounts,
+      tasks,
+      alerts: quotaAlerts,
+    });
+
+    const saved = await saveHandoverToDisk(md, folderPath || activeThread?.folderPath);
+    if (!saved.ok) {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'HANDOVER.md';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    try {
+      await navigator.clipboard.writeText(HANDOVER_COPY_PROMPT);
+    } catch {
+      // ignore clipboard errors
+    }
+    showToast(
+      saved.ok
+        ? `Saved HANDOVER.md & copied handover prompt`
+        : `Downloaded HANDOVER.md & copied handover prompt`
+    );
   };
 
   const setUserName = (name: string) => {
@@ -206,21 +280,22 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     localStorage.setItem('smart_ai_chat_threads', JSON.stringify(chatThreads));
   }, [chatThreads]);
 
-  // Hydrate from Electron disk state & scan local CLIs if running inside desktop app
+  // Hydrate from Electron disk state (if in Electron) & always scan local CLIs/sessions
   useEffect(() => {
-    if (!window.smartAi) return;
-    window.smartAi.loadDiskState().then((disk) => {
-      if (disk && typeof disk.userName === 'string' && disk.userName.trim()) {
-        setUserNameState(disk.userName);
-      }
-    });
+    if (window.smartAi) {
+      window.smartAi.loadDiskState().then((disk) => {
+        if (disk && typeof disk.userName === 'string' && disk.userName.trim()) {
+          setUserNameState(disk.userName);
+        }
+      });
+    }
     syncLocalEnvironment();
   }, []);
 
   const syncLocalEnvironment = async () => {
     const scan = await scanLocalEnvironment();
     if (!scan) {
-      showToast('Browser mode: use Verify / Test Local Endpoint to link live keys & Ollama');
+      showToast('Static mode: use Verify / Test Local Endpoint to link live keys & Ollama');
       return;
     }
 
@@ -235,6 +310,35 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           };
         }
         const bin = scan.binaries[ag.id];
+        if (ag.id === 'agy-cli' && (bin || scan.configs.agyAuthenticated)) {
+          return {
+            ...ag,
+            status: 'READY',
+            enabled: true,
+            resetIn: 'Live CLI',
+            planLabel: scan.configs.agyPlan || 'PERSONAL',
+          };
+        }
+        if (ag.id === 'claude-cli' && (bin || scan.configs.claudeAccount)) {
+          const plan = scan.configs.claudePlan || 'FREE';
+          return {
+            ...ag,
+            status: 'READY',
+            enabled: true,
+            resetIn: 'Live CLI',
+            tier: plan === 'FREE' ? 'FREE' : 'PAID',
+            planLabel: plan,
+          };
+        }
+        if (ag.id === 'gemini-cli' && (bin || scan.configs.geminiAuthenticated)) {
+          return {
+            ...ag,
+            status: 'READY',
+            enabled: true,
+            resetIn: 'Live CLI',
+            planLabel: scan.configs.agyPlan || 'GOOGLE',
+          };
+        }
         if (ag.tier !== 'PAID' && bin === null && ag.id !== 'ollama-local') {
           return { ...ag, status: 'MISSING_CLI', missingBinary: ag.id.replace('-cli', '') };
         }
@@ -245,18 +349,26 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       })
     );
 
-    if (scan.configs.claudeAccount) {
+    if (scan.configs.googleAccount) {
+      const planLabel = scan.configs.agyPlan || 'PERSONAL';
       setAccounts((prev) => {
-        const exists = prev.some((a) => a.emailOrHandle === scan.configs.claudeAccount);
-        if (exists) return prev;
+        const idx = prev.findIndex(
+          (a) => a.emailOrHandle === scan.configs.googleAccount && a.providerId === 'agy-cli'
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], planLabel };
+          return next;
+        }
         return [
           {
-            id: `acct-real-claude-${Date.now()}`,
-            label: scan.configs.claudeAccount!,
-            emailOrHandle: scan.configs.claudeAccount!,
-            providerId: 'claude-cli',
-            providerName: 'Claude Code',
+            id: `acct-real-agy-${Date.now()}`,
+            label: scan.configs.googleAccount!,
+            emailOrHandle: scan.configs.googleAccount!,
+            providerId: 'agy-cli',
+            providerName: 'Antigravity',
             tier: 'FREE',
+            planLabel,
             authStatus: 'Authenticated',
             remainingPct: 100,
             resetIn: 'Live CLI',
@@ -268,7 +380,121 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       });
     }
 
-    showToast('Synced real local CLI & Ollama environment');
+    if (scan.configs.claudeAccount) {
+      const planLabel = scan.configs.claudePlan || 'FREE';
+      setAccounts((prev) => {
+        const idx = prev.findIndex(
+          (a) => a.emailOrHandle === scan.configs.claudeAccount && a.providerId === 'claude-cli'
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], planLabel };
+          return next;
+        }
+        return [
+          {
+            id: `acct-real-claude-${Date.now()}`,
+            label: scan.configs.claudeAccount!,
+            emailOrHandle: scan.configs.claudeAccount!,
+            providerId: 'claude-cli',
+            providerName: 'Claude Code',
+            tier: planLabel === 'FREE' ? 'FREE' : 'PAID',
+            planLabel,
+            authStatus: 'Authenticated',
+            remainingPct: 100,
+            resetIn: 'Live CLI',
+            order: 1,
+            isReal: true,
+          },
+          ...prev,
+        ];
+      });
+    }
+
+    if (scan.configs.discoveredMcps?.length) {
+      setMcps((prev) => {
+        const existingTriggers = new Set(prev.map((m) => m.trigger));
+        const added = scan.configs.discoveredMcps!
+          .filter((m) => !existingTriggers.has(m.trigger))
+          .map((m) => ({
+            id: m.id,
+            name: m.name,
+            trigger: m.trigger,
+            transport: m.transport,
+            commandOrUrl: m.commandOrUrl,
+            description: `${m.transport} • Discovered from ${m.source}`,
+            attachedAgents: m.source === 'claude' ? ['claude-cli'] : ['agy-cli'],
+            enabled: true,
+            source: m.source,
+            status: 'Connected' as const,
+          }));
+        return added.length ? [...prev, ...added] : prev;
+      });
+    }
+
+    if (scan.configs.discoveredPlugins?.length) {
+      setPlugins((prev) => {
+        const existingTriggers = new Set(prev.map((p) => p.trigger));
+        const added = scan.configs.discoveredPlugins!
+          .filter((p) => !existingTriggers.has(p.trigger))
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            trigger: p.trigger,
+            hookType: 'System Addon' as const,
+            command: p.trigger,
+            description: `Discovered ${p.source} plugin`,
+            targetAgents: ['agy-cli'],
+            enabled: true,
+            source: p.source,
+          }));
+        return added.length ? [...prev, ...added] : prev;
+      });
+    }
+
+    showToast('Synced real local CLI, accounts & MCP environment');
+
+    // Also pull real live quota from `agy usage`
+    refreshLiveUsage();
+  };
+
+  const refreshLiveUsage = async () => {
+    const usage = await fetchLiveUsage();
+    if (!usage?.ok || !usage.agy) return;
+    const pct = usage.agy.fiveHourRemainingPct;
+    const resetIn = usage.agy.fiveHourResetIn;
+    const weeklyPct = usage.agy.weeklyRemainingPct;
+    const weeklyResetIn = usage.agy.weeklyResetIn;
+    if (pct !== null) {
+      setAgents((prev) =>
+        prev.map((ag) =>
+          ag.id === 'agy-cli'
+            ? {
+                ...ag,
+                rpdUsed: Math.round(((100 - pct) / 100) * ag.rpdLimit),
+                resetIn,
+                fiveHourLeftPct: pct,
+                fiveHourResetIn: resetIn,
+                weeklyLeftPct: weeklyPct ?? undefined,
+                weeklyResetIn,
+                status: pct <= 0 ? 'LIMIT' : ag.enabled ? 'READY' : 'DISABLED',
+              }
+            : ag
+        )
+      );
+      setAccounts((prev) =>
+        prev.map((acct) =>
+          acct.providerId === 'agy-cli'
+            ? {
+                ...acct,
+                remainingPct: pct,
+                resetIn,
+                authStatus: pct <= 0 ? 'Cooldown' : 'Authenticated',
+              }
+            : acct
+        )
+      );
+    }
   };
 
   const setAppMode = (m: AppMode) => {
@@ -734,16 +960,29 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const sendChatMessage = async (content: string, folderPath: string, routeMode: string) => {
-    if (!content.trim()) return;
+    if (!content.trim() || isSendingChat) return;
 
-    // Pick a real linked account (preferring one with an API key or Ollama)
+    const explicitAgent = agents.find((a) => routeMode.startsWith(a.id));
     const linkedWithKey = accounts.find((a) => a.apiKey && a.authStatus === 'Authenticated');
     const ollamaReady = agents.find((a) => a.id === 'ollama-local' && a.status === 'READY' && a.enabled);
     const readyAgent =
+      explicitAgent ??
       (linkedWithKey ? agents.find((a) => a.id === linkedWithKey.providerId) : null) ??
       ollamaReady ??
       agents.find((a) => a.enabled && a.status === 'READY') ??
       agents[0];
+
+    const selectedProviderId = readyAgent.id;
+    const defaultModelLabel: Record<string, string> = {
+      'agy-cli': 'agy (Antigravity CLI)',
+      'claude-cli': 'claude (Claude Code CLI)',
+      'chatgpt-cli': 'codex (OpenAI Codex CLI)',
+      'gemini-cli': 'gemini (Gemini CLI)',
+      'openai-api': 'gpt-4o-mini',
+      'claude-api': 'claude-3-5-haiku-latest',
+      'ollama-local': 'llama3.2 (Ollama)',
+    };
+    const modelLabel = defaultModelLabel[selectedProviderId] || selectedProviderId;
 
     let targetThreadId = activeChatId;
     if (!targetThreadId) {
@@ -766,7 +1005,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       timestamp: 'Just now',
     };
 
-    // Immediately show user's message
+    // Immediately show user's message + live orchestration progress
     setChatThreads((prev) =>
       prev.map((t) =>
         t.id === targetThreadId
@@ -780,50 +1019,241 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       )
     );
 
-    const startTime = performance.now();
-    const activeAcct =
-      accounts.find((a) => a.providerId === readyAgent.id && a.apiKey) ?? linkedWithKey;
-
-    const result = await runRealInference({
-      providerId: activeAcct?.providerId || readyAgent.id,
+    // Live token estimation, tier classification & DAG wave prioritization
+    const tierInfo = classifyPromptTier(content);
+    const hasCode = /```|function\s|const\s|import\s|class\s|\.tsx|\.ts|\.rs/i.test(content);
+    const toolMentions = (content.match(/(@[a-zA-Z0-9_-]+|\/[a-zA-Z0-9_-]+)/g) || []).length;
+    const estimate = estimateTokens({
       prompt: content,
-      userName,
-      apiKey: activeAcct?.apiKey || (readyAgent.id === 'openai-api' ? openAiKey : undefined),
-      endpointUrl: ollamaUrl,
+      contentMode: hasCode ? 'code' : 'mixed',
+      overheadTokens: 2500,
+      historyTokens: 0,
+      roundTrips: Math.max(1, 1 + toolMentions),
+      avgToolOutputTokens: 600,
+      avgModelOutputTokens: 350,
     });
+
+    const plan = scheduleTasks([
+      { id: 'c1', title: 'Context & Quota Check', phase: 'read', dependsOn: [] },
+      { id: 'c2', title: `Execute via ${modelLabel}`, phase: 'write', dependsOn: ['c1'] },
+      { id: 'c3', title: 'Observe & Verify Output', phase: 'verify', dependsOn: ['c2'] },
+    ]);
+
+    setIsSendingChat(true);
+    let capturedSteps: ActivityStep[] = [
+      {
+        id: `act-${Date.now()}-0`,
+        kind: 'thought',
+        status: 'running',
+        label: 'Analyzing prompt and assembling context...',
+        startedAtMs: Date.now(),
+      },
+    ];
+    setLiveChatStatus({
+      agentId: selectedProviderId,
+      modelLabel,
+      thoughtText: 'Analyzing prompt and assembling context...',
+      elapsedSec: 0,
+      streamingText: '',
+      activityLog: [],
+      activitySteps: capturedSteps,
+      estimatedTokens: estimate.grandTotalTokens,
+      costTier: estimate.costTier,
+      wavesCount: plan.waves.length,
+      currentAction: `Context → Plan (${plan.waves.length} waves) → Running ${modelLabel}...`,
+      steps: [
+        { label: '1. Context', status: 'done' },
+        { label: '2. Plan', status: 'done' },
+        { label: `3. Tool Execution (${selectedProviderId})`, status: 'streaming' },
+        { label: '4. Observe', status: 'upcoming' },
+        { label: '5. Verify', status: 'upcoming' },
+      ],
+    });
+
+    const startTime = performance.now();
+    const activeAcct = accounts.find((a) => a.providerId === selectedProviderId && a.apiKey);
+
+    const result = await runRealInferenceStream(
+      {
+        providerId: selectedProviderId,
+        prompt: content,
+        userName,
+        apiKey: activeAcct?.apiKey || (selectedProviderId === 'openai-api' ? openAiKey : undefined),
+        endpointUrl: ollamaUrl,
+        folderPath,
+      },
+      (evt) => {
+        setLiveChatStatus((prev) => {
+          if (!prev) return prev;
+          const nextElapsed = evt.elapsedSec ?? prev.elapsedSec;
+          const now = Date.now();
+          let nextSteps = [...prev.activitySteps];
+
+          const closeRunningThoughts = () => {
+            nextSteps = nextSteps.map((s) =>
+              s.kind === 'thought' && s.status === 'running'
+                ? { ...s, status: 'done', durationSec: Number(((now - s.startedAtMs) / 1000).toFixed(1)) }
+                : s
+            );
+          };
+
+          if (evt.type === 'tick') {
+            return { ...prev, elapsedSec: nextElapsed };
+          }
+          if (evt.type === 'thought' && evt.text) {
+            const last = nextSteps[nextSteps.length - 1];
+            if (last && last.kind === 'thought' && last.status === 'running') {
+              nextSteps[nextSteps.length - 1] = {
+                ...last,
+                label: evt.text,
+                detail: evt.detail || last.detail || evt.text,
+              };
+            } else {
+              closeRunningThoughts();
+              nextSteps.push({
+                id: `act-${now}-${nextSteps.length}`,
+                kind: 'thought',
+                status: 'running',
+                label: evt.text,
+                detail: evt.detail || evt.text,
+                startedAtMs: now,
+              });
+            }
+            capturedSteps = nextSteps;
+            return {
+              ...prev,
+              elapsedSec: nextElapsed,
+              thoughtText: evt.text,
+              activitySteps: nextSteps,
+              currentAction: `Thought for ${nextElapsed}s`,
+            };
+          }
+          if (evt.type === 'tool' && evt.label) {
+            closeRunningThoughts();
+            const kind = evt.kind || 'command';
+            const status = evt.status || 'running';
+            const idx = nextSteps.findIndex(
+              (s) => s.kind === kind && s.label === evt.label && s.status === 'running'
+            );
+            if (idx >= 0) {
+              nextSteps[idx] = {
+                ...nextSteps[idx],
+                status,
+                detail: evt.detail || nextSteps[idx].detail,
+                durationSec:
+                  status !== 'running'
+                    ? Number(((now - nextSteps[idx].startedAtMs) / 1000).toFixed(1))
+                    : undefined,
+              };
+            } else {
+              nextSteps.push({
+                id: `act-${now}-${nextSteps.length}`,
+                kind,
+                status,
+                label: evt.label,
+                detail: evt.detail,
+                startedAtMs: now,
+                durationSec: status !== 'running' ? 0.1 : undefined,
+              });
+            }
+            capturedSteps = nextSteps;
+
+            const existsIdx = prev.activityLog.findIndex((a) => a.label === evt.label);
+            const nextLog = [...prev.activityLog];
+            const logStatus = status === 'running' ? 'running' : 'done';
+            if (existsIdx >= 0) {
+              nextLog[existsIdx] = { status: logStatus, label: evt.label };
+            } else {
+              nextLog.push({ status: logStatus, label: evt.label });
+            }
+            return {
+              ...prev,
+              elapsedSec: nextElapsed,
+              activityLog: nextLog,
+              activitySteps: nextSteps,
+              currentAction:
+                status === 'running' ? `Running (${evt.label})... ${nextElapsed}s` : `Ran (${evt.label})`,
+            };
+          }
+          if (evt.type === 'delta' && evt.text) {
+            closeRunningThoughts();
+            capturedSteps = nextSteps;
+            return {
+              ...prev,
+              elapsedSec: nextElapsed,
+              activitySteps: nextSteps,
+              streamingText: prev.streamingText + evt.text,
+              currentAction: `Streaming response from ${modelLabel}...`,
+              steps: [
+                { label: '1. Context', status: 'done' },
+                { label: '2. Plan', status: 'done' },
+                { label: `3. Tool Execution (${selectedProviderId})`, status: 'done' },
+                { label: '4. Observe', status: 'streaming' },
+                { label: '5. Verify', status: 'upcoming' },
+              ],
+            };
+          }
+          return prev;
+        });
+      }
+    );
+
+    const endNow = Date.now();
+    const finalizedSteps: ActivityStep[] = capturedSteps.map((s) =>
+      s.status === 'running'
+        ? {
+            ...s,
+            status: result.ok ? 'done' : 'error',
+            durationSec: Number(((endNow - s.startedAtMs) / 1000).toFixed(1)),
+          }
+        : s
+    );
     const elapsedSec = Number(((performance.now() - startTime) / 1000).toFixed(2));
+    const tokensIn = result.tokensIn || 0;
+    const tokensOut = result.tokensOut || 0;
+    const resolvedModel = result.modelUsed || modelLabel;
 
     const replyText = result.ok
       ? result.output || '(Empty response)'
-      : `⚠️ Could not run live inference: ${result.error}\n\nGo to **Agents & Accounts** and paste a valid API/Auth key (e.g., Gemini, OpenAI, Anthropic) or connect Ollama.`;
+      : `⚠️ Could not run live inference: ${result.error}\n\nGo to **Agents & Accounts** and paste a valid API/Auth key or run **Sync Real CLIs**.`;
 
     const assistantMsg = {
       id: `msg-${Date.now()}-a`,
       role: 'assistant' as const,
       content: replyText,
       timestamp: 'Just now',
+      activitySteps: finalizedSteps,
       orchestration: {
         summary: result.ok
-          ? `Answered for ${userName} via ${activeAcct?.providerId || readyAgent.id}`
-          : `Missing live credentials for ${readyAgent.id}`,
-        stepsCount: 1,
+          ? `Answered for ${userName} via ${selectedProviderId}`
+          : `Failed on ${selectedProviderId}`,
+        model: resolvedModel,
+        tokensIn,
+        tokensOut,
+        estimatedTokens: estimate.grandTotalTokens,
+        costTier: estimate.costTier,
+        stepsCount: 5,
         durationSec: elapsedSec,
         cost: readyAgent.tier === 'PAID' ? '$0.01' : '$0.00',
         steps: [
+          { label: '1. Context', status: 'done' as const },
+          { label: `2. Plan (${plan.waves.length} waves)`, status: 'done' as const },
           {
-            label: result.ok ? `step-1: ${activeAcct?.providerId || readyAgent.id}` : 'step-1: Auth required',
+            label: result.ok ? `3. Execute (${resolvedModel})` : '3. Auth / CLI required',
             status: 'done' as const,
           },
+          { label: '4. Observe', status: 'done' as const },
+          { label: result.ok ? '5. Verify' : '5. Skipped', status: 'done' as const },
         ],
-        mcpNote: `Folder: ${folderPath}`,
+        mcpNote: `${folderPath ? `Folder: ${folderPath} • ` : ''}${tierInfo.tier} (${tierInfo.tierName}) • Est: ~${estimate.grandTotalTokens.toLocaleString()} tok (${estimate.costTier.toUpperCase()})`,
       },
     };
 
     if (result.ok) {
-      const tokCount = (result.tokensIn || 0) + (result.tokensOut || 0);
+      const tokCount = tokensIn + tokensOut;
       setAgents((prev) =>
         prev.map((a) =>
-          a.id === (activeAcct?.providerId || readyAgent.id)
+          a.id === selectedProviderId
             ? { ...a, rpdUsed: a.rpdUsed + 1, rpmUsed: a.rpmUsed + 1 }
             : a
         )
@@ -834,8 +1264,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           title: content.slice(0, 48),
           prompt: content,
           project: folderPath,
-          agentSummary: activeAcct?.providerId || readyAgent.id,
-          stepsCount: 1,
+          agentSummary: `${selectedProviderId} (${resolvedModel})`,
+          stepsCount: 3,
           durationSec: elapsedSec,
           tokens: tokCount,
           status: 'Completed',
@@ -843,6 +1273,9 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
         },
         ...prev,
       ]);
+      if (selectedProviderId === 'agy-cli') {
+        refreshLiveUsage();
+      }
     }
 
     setChatThreads((prev) =>
@@ -855,6 +1288,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           : t
       )
     );
+    setLiveChatStatus(null);
+    setIsSendingChat(false);
   };
 
   const value = useMemo<OrchestratorContextValue>(
@@ -873,6 +1308,10 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setSearchQuery,
       autoRotateAccounts,
       setAutoRotateAccounts,
+      cooldownWindowSec,
+      setCooldownWindowSec,
+      quotaAlerts,
+      generateAndSaveHandover,
       agents,
       toggleAgentEnabled,
       setAgentActiveAccount,
@@ -914,6 +1353,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       createNewChat,
       deleteChat,
       sendChatMessage,
+      isSendingChat,
+      liveChatStatus,
       toast,
       showToast,
     }),
@@ -925,6 +1366,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       routingPolicy,
       searchQuery,
       autoRotateAccounts,
+      cooldownWindowSec,
+      quotaAlerts,
       agents,
       accounts,
       openAiKey,
@@ -939,6 +1382,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       pinnedProjects,
       chatThreads,
       activeChatId,
+      isSendingChat,
+      liveChatStatus,
       toast,
     ]
   );

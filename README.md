@@ -55,7 +55,7 @@ npm run build
 ```
 
 ### Windows Desktop Executable (`.exe`)
-Download the portable executable directly from [`release/Smart-AI-1.1.0.exe`](release/Smart-AI-1.1.0.exe), or build it locally:
+Download the portable executable directly from [`release/Smart-AI-1.3.0.exe`](release/Smart-AI-1.3.0.exe), or build it locally:
 ```bash
 npm run dist:win
 ```

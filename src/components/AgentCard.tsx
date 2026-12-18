@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { AIAgent, AgentAccount, AgentStatus, AgentTier } from '../types/orchestrator';
 
-export const TierBadge: React.FC<{ tier: AgentTier }> = ({ tier }) => {
+export const TierBadge: React.FC<{ tier: AgentTier; label?: string }> = ({ tier, label }) => {
   const styles: Record<AgentTier, string> = {
     LOCAL: 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30',
     FREE: 'bg-[#15253E] text-[#438FEA] border-[#438FEA]/30',
@@ -18,7 +18,7 @@ export const TierBadge: React.FC<{ tier: AgentTier }> = ({ tier }) => {
   };
   return (
     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${styles[tier]}`}>
-      {tier}
+      {label || tier}
     </span>
   );
 };
@@ -80,17 +80,30 @@ interface CompactAgentCardProps {
 }
 
 export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onToggle }) => {
-  const rpmPct = Math.min(100, Math.round((agent.rpmUsed / Math.max(1, agent.rpmLimit)) * 100));
   const rpdPct = Math.min(100, Math.round((agent.rpdUsed / Math.max(1, agent.rpdLimit)) * 100));
-
-  const barColor =
-    agent.status === 'READY'
-      ? 'bg-[#16C784]'
-      : agent.status === 'COOLDOWN'
-      ? 'bg-[#F4B740]'
+  const computedLeftPct =
+    agent.status === 'DISABLED'
+      ? 0
       : agent.status === 'LIMIT'
-      ? 'bg-[#F05868]'
-      : 'bg-[#77849C]';
+      ? 0
+      : Math.max(0, 100 - rpdPct);
+
+  const fiveHourLeft = agent.fiveHourLeftPct ?? computedLeftPct;
+  const fiveHourReset = agent.fiveHourResetIn ?? (agent.resetIn !== '—' ? agent.resetIn : '5h window');
+  const weeklyLeft = agent.weeklyLeftPct ?? computedLeftPct;
+  const weeklyReset = agent.weeklyResetIn ?? 'Weekly window';
+
+  const colorForPct = (pct: number) =>
+    agent.status === 'DISABLED'
+      ? { text: 'text-[#77849C]', bar: 'bg-[#77849C]' }
+      : pct <= 15
+      ? { text: 'text-[#F05868]', bar: 'bg-[#F05868]' }
+      : pct <= 35
+      ? { text: 'text-[#F4B740]', bar: 'bg-[#F4B740]' }
+      : { text: 'text-[#16C784]', bar: 'bg-[#16C784]' };
+
+  const fiveColor = colorForPct(fiveHourLeft);
+  const weekColor = colorForPct(weeklyLeft);
 
   return (
     <div
@@ -103,7 +116,7 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
       <div className="flex items-center justify-between gap-2 mb-1">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[14px] font-semibold truncate">{agent.name}</span>
-          <TierBadge tier={agent.tier} />
+          <TierBadge tier={agent.tier} label={agent.planLabel} />
           <StatusBadge status={agent.status} cooldownSeconds={agent.cooldownSeconds} compact />
         </div>
         {/* Toggle Switch */}
@@ -127,30 +140,26 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
 
       <p className="text-[12px] text-[var(--color-text-muted)] mb-2.5 truncate">{agent.description}</p>
 
-      {/* Dual Quota Bars */}
+      {/* Live 5h & Weekly Limits for every agent */}
       <div className="space-y-1.5 font-mono text-[11px]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[var(--color-text-muted)]">
-            RPM: {agent.rpmUsed} / {agent.rpmLimit}
+            5h Limit Left ({fiveHourReset})
           </span>
-          <span className={agent.status === 'LIMIT' ? 'text-[#F05868]' : 'text-[var(--color-text-muted)]'}>
-            {rpmPct}%
-          </span>
+          <span className={fiveColor.text}>{fiveHourLeft}% left</span>
         </div>
         <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${rpmPct}%` }} />
+          <div className={`h-full rounded-full transition-all ${fiveColor.bar}`} style={{ width: `${fiveHourLeft}%` }} />
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <span className="text-[var(--color-text-muted)]">
-            RPD: {agent.rpdUsed.toLocaleString()} / {agent.rpdLimit.toLocaleString()}
+            Weekly Left ({weeklyReset})
           </span>
-          <span className={agent.status === 'LIMIT' ? 'text-[#F05868]' : 'text-[var(--color-text-muted)]'}>
-            {rpdPct}%
-          </span>
+          <span className={weekColor.text}>{weeklyLeft}% left</span>
         </div>
         <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${rpdPct}%` }} />
+          <div className={`h-full rounded-full transition-all ${weekColor.bar}`} style={{ width: `${weeklyLeft}%` }} />
         </div>
       </div>
     </div>
