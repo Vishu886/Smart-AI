@@ -18,14 +18,24 @@ import {
   INITIAL_AGENTS,
   INITIAL_CHAT_THREADS,
   INITIAL_MCPS,
+  INITIAL_PINNED_PROJECTS,
   INITIAL_PLUGINS,
   INITIAL_ROUTE_PLAN,
   INITIAL_STEP_OUTPUTS,
   INITIAL_TASKS,
   INITIAL_TRACE_LOGS,
 } from '../data/mockData';
+import {
+  runRealInference,
+  scanLocalEnvironment,
+  testRealOllama,
+  triggerRealOAuth,
+  verifyRealApiKey,
+} from '../utils/realBridge';
 
 interface OrchestratorContextValue {
+  userName: string;
+  setUserName: (name: string) => void;
   activeView: NavView;
   setActiveView: (v: NavView) => void;
   appMode: AppMode;
@@ -49,6 +59,14 @@ interface OrchestratorContextValue {
   addAccount: (account: Omit<AgentAccount, 'id' | 'order'>) => void;
   removeAccount: (id: string) => void;
   reauthAccount: (id: string) => void;
+  connectRealOAuth: (providerId: string) => Promise<void>;
+  verifyOpenAiAccount: (apiKey: string) => Promise<boolean>;
+  testOllamaConnection: (url: string) => Promise<boolean>;
+  syncLocalEnvironment: () => Promise<void>;
+  openAiKey: string;
+  setOpenAiKey: (k: string) => void;
+  ollamaUrl: string;
+  setOllamaUrl: (u: string) => void;
 
   mcps: MCPServer[];
   addMcp: (mcp: Omit<MCPServer, 'id' | 'status' | 'source' | 'description'>) => void;
@@ -68,10 +86,14 @@ interface OrchestratorContextValue {
   previewRouteForPrompt: (prompt: string, target: string) => RouteStepPlan[];
   assignAndRunTask: (prompt: string, mode: string, target: string, project: string) => void;
 
+  pinnedProjects: string[];
+  pinProject: (name: string) => void;
+  unpinProject: (name: string) => void;
   chatThreads: ChatThread[];
-  activeChatId: string;
-  setActiveChatId: (id: string) => void;
+  activeChatId: string | null;
+  setActiveChatId: (id: string | null) => void;
   createNewChat: () => void;
+  deleteChat: (id: string) => void;
   sendChatMessage: (content: string, folderPath: string, routeMode: string) => void;
 
   toast: string | null;
@@ -89,7 +111,19 @@ function nowTimestamp(): string {
   return `${hh}:${mm}:${ss}.${ms}`;
 }
 
+function readLocalJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [userName, setUserNameState] = useState<string>(() => {
+    return localStorage.getItem('smart_ai_user_name') || 'Vishal';
+  });
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [appMode, setAppModeState] = useState<AppMode>(() => {
     const saved = localStorage.getItem('orchestrator_mode');
@@ -103,8 +137,17 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [searchQuery, setSearchQuery] = useState('');
   const [autoRotateAccounts, setAutoRotateAccounts] = useState(true);
 
+  const [openAiKey, setOpenAiKeyState] = useState<string>(() => {
+    return localStorage.getItem('smart_ai_openai_key') || '';
+  });
+  const [ollamaUrl, setOllamaUrlState] = useState<string>(() => {
+    return localStorage.getItem('smart_ai_ollama_url') || 'http://localhost:11434';
+  });
+
   const [agents, setAgents] = useState<AIAgent[]>(INITIAL_AGENTS);
-  const [accounts, setAccounts] = useState<AgentAccount[]>(INITIAL_ACCOUNTS);
+  const [accounts, setAccounts] = useState<AgentAccount[]>(() =>
+    readLocalJson<AgentAccount[]>('smart_ai_accounts_v2', INITIAL_ACCOUNTS).filter((a) => a.isReal)
+  );
   const [mcps, setMcps] = useState<MCPServer[]>(INITIAL_MCPS);
   const [plugins, setPlugins] = useState<PluginHook[]>(INITIAL_PLUGINS);
   const [tasks, setTasks] = useState<TaskRun[]>(INITIAL_TASKS);
@@ -114,13 +157,118 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [stepOutputs, setStepOutputs] = useState<StepOutput[]>(INITIAL_STEP_OUTPUTS);
   const [isExecuting, setIsExecuting] = useState(false);
 
-  const [chatThreads, setChatThreads] = useState<ChatThread[]>(INITIAL_CHAT_THREADS);
-  const [activeChatId, setActiveChatId] = useState<string>('chat-1');
+  const [pinnedProjects, setPinnedProjects] = useState<string[]>(() =>
+    readLocalJson('smart_ai_pinned_projects', INITIAL_PINNED_PROJECTS)
+  );
+  const [chatThreads, setChatThreads] = useState<ChatThread[]>(() =>
+    readLocalJson('smart_ai_chat_threads', INITIAL_CHAT_THREADS)
+  );
+  const [activeChatId, setActiveChatId] = useState<string | null>(() => {
+    const saved = readLocalJson<ChatThread[]>('smart_ai_chat_threads', INITIAL_CHAT_THREADS);
+    return saved[0]?.id ?? null;
+  });
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2800);
+    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3000);
+  };
+
+  const setUserName = (name: string) => {
+    const cleaned = name.trim() || 'Vishal';
+    setUserNameState(cleaned);
+    localStorage.setItem('smart_ai_user_name', cleaned);
+    if (window.smartAi?.saveDiskState) {
+      window.smartAi.saveDiskState({ userName: cleaned, accounts, pinnedProjects, chatThreads });
+    }
+    showToast(`AI will now call you "${cleaned}"`);
+  };
+
+  const setOpenAiKey = (k: string) => {
+    setOpenAiKeyState(k);
+    localStorage.setItem('smart_ai_openai_key', k);
+  };
+
+  const setOllamaUrl = (u: string) => {
+    setOllamaUrlState(u);
+    localStorage.setItem('smart_ai_ollama_url', u);
+  };
+
+  useEffect(() => {
+    localStorage.setItem('smart_ai_accounts_v2', JSON.stringify(accounts));
+  }, [accounts]);
+
+  useEffect(() => {
+    localStorage.setItem('smart_ai_pinned_projects', JSON.stringify(pinnedProjects));
+  }, [pinnedProjects]);
+
+  useEffect(() => {
+    localStorage.setItem('smart_ai_chat_threads', JSON.stringify(chatThreads));
+  }, [chatThreads]);
+
+  // Hydrate from Electron disk state & scan local CLIs if running inside desktop app
+  useEffect(() => {
+    if (!window.smartAi) return;
+    window.smartAi.loadDiskState().then((disk) => {
+      if (disk && typeof disk.userName === 'string' && disk.userName.trim()) {
+        setUserNameState(disk.userName);
+      }
+    });
+    syncLocalEnvironment();
+  }, []);
+
+  const syncLocalEnvironment = async () => {
+    const scan = await scanLocalEnvironment();
+    if (!scan) {
+      showToast('Browser mode: use Verify / Test Local Endpoint to link live keys & Ollama');
+      return;
+    }
+
+    setAgents((prev) =>
+      prev.map((ag) => {
+        if (ag.id === 'ollama-local' && scan.configs.ollamaModels.length > 0) {
+          return {
+            ...ag,
+            status: 'READY',
+            enabled: true,
+            description: `Ollama Local • ${scan.configs.ollamaModels.slice(0, 2).join(', ')}`,
+          };
+        }
+        const bin = scan.binaries[ag.id];
+        if (ag.tier !== 'PAID' && bin === null && ag.id !== 'ollama-local') {
+          return { ...ag, status: 'MISSING_CLI', missingBinary: ag.id.replace('-cli', '') };
+        }
+        if (bin) {
+          return { ...ag, status: 'READY' };
+        }
+        return ag;
+      })
+    );
+
+    if (scan.configs.claudeAccount) {
+      setAccounts((prev) => {
+        const exists = prev.some((a) => a.emailOrHandle === scan.configs.claudeAccount);
+        if (exists) return prev;
+        return [
+          {
+            id: `acct-real-claude-${Date.now()}`,
+            label: scan.configs.claudeAccount!,
+            emailOrHandle: scan.configs.claudeAccount!,
+            providerId: 'claude-cli',
+            providerName: 'Claude Code',
+            tier: 'FREE',
+            authStatus: 'Authenticated',
+            remainingPct: 100,
+            resetIn: 'Live CLI',
+            order: 1,
+            isReal: true,
+          },
+          ...prev,
+        ];
+      });
+    }
+
+    showToast('Synced real local CLI & Ollama environment');
   };
 
   const setAppMode = (m: AppMode) => {
@@ -199,13 +347,95 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     showToast('All agent RPM/RPD quotas reset to 100%');
   };
 
-  const signInAgent = (agentId: string) => {
+  const signInAgent = async (agentId: string) => {
+    await connectRealOAuth(agentId);
     setAgents((prev) =>
       prev.map((a) =>
         a.id === agentId ? { ...a, status: 'READY', enabled: true, rpmUsed: 0, rpdUsed: 12 } : a
       )
     );
-    showToast(`Authenticated ${agentId} via Browser OAuth`);
+  };
+
+  const connectRealOAuth = async (providerId: string) => {
+    const res = await triggerRealOAuth(providerId);
+    showToast(res.message);
+  };
+
+  const verifyOpenAiAccount = async (apiKey: string): Promise<boolean> => {
+    setOpenAiKey(apiKey);
+    const res = await verifyRealApiKey('openai', apiKey);
+    if (res.ok) {
+      setAgents((prev) =>
+        prev.map((a) => (a.id === 'openai-api' ? { ...a, status: 'READY', enabled: true } : a))
+      );
+      setAccounts((prev) => {
+        const filtered = prev.filter((a) => a.providerId !== 'openai-api');
+        return [
+          ...filtered,
+          {
+            id: `acct-openai-${Date.now()}`,
+            label: `OpenAI API (${res.count ?? 'live'} models)`,
+            emailOrHandle: 'sk-...verified',
+            providerId: 'openai-api',
+            providerName: 'OpenAI API',
+            tier: 'PAID',
+            authStatus: 'Authenticated',
+            remainingPct: 93,
+            resetIn: '00:00',
+            order: 1,
+            apiKey,
+            isReal: true,
+          },
+        ];
+      });
+      showToast(`OpenAI API verified (${res.count} models available)`);
+      return true;
+    }
+    showToast(`OpenAI verification failed: ${res.error}`);
+    return false;
+  };
+
+  const testOllamaConnection = async (url: string): Promise<boolean> => {
+    setOllamaUrl(url);
+    const res = await testRealOllama(url);
+    if (res.ok) {
+      setAgents((prev) =>
+        prev.map((a) =>
+          a.id === 'ollama-local'
+            ? {
+                ...a,
+                status: 'READY',
+                enabled: true,
+                description: `Local LLM • ${res.models?.slice(0, 2).join(', ') || url}`,
+              }
+            : a
+        )
+      );
+      setAccounts((prev) => {
+        const filtered = prev.filter((a) => a.providerId !== 'ollama-local');
+        return [
+          ...filtered,
+          {
+            id: `acct-ollama-${Date.now()}`,
+            label: `Ollama (${res.models?.length ?? 0} models)`,
+            emailOrHandle: url,
+            providerId: 'ollama-local',
+            providerName: 'Ollama Local',
+            tier: 'LOCAL',
+            authStatus: 'Authenticated',
+            remainingPct: 100,
+            resetIn: 'Unlimited',
+            order: 1,
+            endpointUrl: url,
+            isReal: true,
+          },
+        ];
+      });
+      showToast(`Connected to Ollama (${res.models?.length ?? 0} models ready)`);
+      return true;
+    }
+    showToast(`Ollama unreachable: ${res.error}`);
+    return false;
   };
 
   const addAccount = (account: Omit<AgentAccount, 'id' | 'order'>) => {
@@ -214,14 +444,23 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ...account,
       id: `acct-${Date.now()}`,
       order: providerAccts.length + 1,
+      isReal: true,
     };
     setAccounts((prev) => [...prev, newAcct]);
     setAgents((prev) =>
       prev.map((ag) =>
-        ag.id === account.providerId ? { ...ag, accountsCount: ag.accountsCount + 1 } : ag
+        ag.id === account.providerId
+          ? {
+              ...ag,
+              accountsCount: ag.accountsCount + 1,
+              status: 'READY',
+              enabled: true,
+              resetIn: ag.tier === 'LOCAL' ? 'Unlimited' : 'Live Key',
+            }
+          : ag
       )
     );
-    showToast(`Connected ${account.label} to ${account.providerName}`);
+    showToast(`Linked ${account.label} to ${account.providerName}`);
   };
 
   const removeAccount = (id: string) => {
@@ -239,7 +478,11 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   };
 
-  const reauthAccount = (id: string) => {
+  const reauthAccount = async (id: string) => {
+    const target = accounts.find((a) => a.id === id);
+    if (target) {
+      await connectRealOAuth(target.providerId);
+    }
     setAccounts((prev) =>
       prev.map((a) =>
         a.id === id
@@ -247,7 +490,6 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           : a
       )
     );
-    showToast('Account re-authenticated successfully');
   };
 
   const addMcp = (mcp: Omit<MCPServer, 'id' | 'status' | 'source' | 'description'>) => {
@@ -352,7 +594,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
         id: `log-${Date.now()}-1`,
         timestamp: nowTimestamp(),
         type: 'planner',
-        message: `Planner decomposed prompt into ${plan.length} steps under policy "${routingPolicy}"`,
+        message: `Planner decomposed prompt for ${userName} into ${plan.length} steps under "${routingPolicy}"`,
       },
     ]);
     setStepOutputs([]);
@@ -458,53 +700,157 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }, 2350);
   };
 
+  const pinProject = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setPinnedProjects((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    showToast(`Pinned project "${clean}"`);
+  };
+
+  const unpinProject = (name: string) => {
+    setPinnedProjects((prev) => prev.filter((p) => p !== name));
+  };
+
   const createNewChat = () => {
     const newThread: ChatThread = {
       id: `chat-${Date.now()}`,
-      title: 'New Orchestrated Session',
-      project: 'agent-orchestrator-rs',
-      folderPath: '~/Projects/website-redesign',
+      title: 'New Chat',
+      project: 'Current Workspace',
+      folderPath: '~/Projects/smart-ai',
       messages: [],
     };
     setChatThreads((prev) => [newThread, ...prev]);
     setActiveChatId(newThread.id);
   };
 
-  const sendChatMessage = (content: string, folderPath: string, routeMode: string) => {
+  const deleteChat = (id: string) => {
+    setChatThreads((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (activeChatId === id) {
+        setActiveChatId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  };
+
+  const sendChatMessage = async (content: string, folderPath: string, routeMode: string) => {
     if (!content.trim()) return;
-    const readyAgent = agents.find((a) => a.enabled && a.status === 'READY') ?? agents[0];
+
+    // Pick a real linked account (preferring one with an API key or Ollama)
+    const linkedWithKey = accounts.find((a) => a.apiKey && a.authStatus === 'Authenticated');
+    const ollamaReady = agents.find((a) => a.id === 'ollama-local' && a.status === 'READY' && a.enabled);
+    const readyAgent =
+      (linkedWithKey ? agents.find((a) => a.id === linkedWithKey.providerId) : null) ??
+      ollamaReady ??
+      agents.find((a) => a.enabled && a.status === 'READY') ??
+      agents[0];
+
+    let targetThreadId = activeChatId;
+    if (!targetThreadId) {
+      const created: ChatThread = {
+        id: `chat-${Date.now()}`,
+        title: content.slice(0, 34),
+        project: folderPath.split(/[\\/]/).filter(Boolean).pop() || 'Workspace',
+        folderPath,
+        messages: [],
+      };
+      targetThreadId = created.id;
+      setChatThreads((prev) => [created, ...prev]);
+      setActiveChatId(created.id);
+    }
+
     const userMsg = {
       id: `msg-${Date.now()}-u`,
       role: 'user' as const,
       content,
       timestamp: 'Just now',
     };
-    const assistantMsg = {
-      id: `msg-${Date.now()}-a`,
-      role: 'assistant' as const,
-      content: `Routed via **${routeMode}** to \`${readyAgent.id}\` in \`${folderPath}\`. Quota verified (${Math.round(((readyAgent.rpdLimit - readyAgent.rpdUsed) / readyAgent.rpdLimit) * 100)}% RPD remaining) with automatic 429 failover armed.`,
-      timestamp: 'Just now',
-      orchestration: {
-        summary: `Orchestrated via ${readyAgent.id} (acct-1) → claude-cli`,
-        stepsCount: 2,
-        durationSec: 1.42,
-        cost: readyAgent.tier === 'PAID' ? '$0.02' : '$0.00',
-        steps: [
-          { label: 'step-1: Context & Quota Check', status: 'done' as const },
-          { label: 'step-2: Execution & Verification', status: 'done' as const },
-        ],
-        mcpNote: content.includes('@') ? '@filesystem context attached' : undefined,
-      },
-    };
 
+    // Immediately show user's message
     setChatThreads((prev) =>
       prev.map((t) =>
-        t.id === activeChatId
+        t.id === targetThreadId
           ? {
               ...t,
               title: t.messages.length === 0 ? content.slice(0, 34) : t.title,
               folderPath,
-              messages: [...t.messages, userMsg, assistantMsg],
+              messages: [...t.messages, userMsg],
+            }
+          : t
+      )
+    );
+
+    const startTime = performance.now();
+    const activeAcct =
+      accounts.find((a) => a.providerId === readyAgent.id && a.apiKey) ?? linkedWithKey;
+
+    const result = await runRealInference({
+      providerId: activeAcct?.providerId || readyAgent.id,
+      prompt: content,
+      userName,
+      apiKey: activeAcct?.apiKey || (readyAgent.id === 'openai-api' ? openAiKey : undefined),
+      endpointUrl: ollamaUrl,
+    });
+    const elapsedSec = Number(((performance.now() - startTime) / 1000).toFixed(2));
+
+    const replyText = result.ok
+      ? result.output || '(Empty response)'
+      : `⚠️ Could not run live inference: ${result.error}\n\nGo to **Agents & Accounts** and paste a valid API/Auth key (e.g., Gemini, OpenAI, Anthropic) or connect Ollama.`;
+
+    const assistantMsg = {
+      id: `msg-${Date.now()}-a`,
+      role: 'assistant' as const,
+      content: replyText,
+      timestamp: 'Just now',
+      orchestration: {
+        summary: result.ok
+          ? `Answered for ${userName} via ${activeAcct?.providerId || readyAgent.id}`
+          : `Missing live credentials for ${readyAgent.id}`,
+        stepsCount: 1,
+        durationSec: elapsedSec,
+        cost: readyAgent.tier === 'PAID' ? '$0.01' : '$0.00',
+        steps: [
+          {
+            label: result.ok ? `step-1: ${activeAcct?.providerId || readyAgent.id}` : 'step-1: Auth required',
+            status: 'done' as const,
+          },
+        ],
+        mcpNote: `Folder: ${folderPath}`,
+      },
+    };
+
+    if (result.ok) {
+      const tokCount = (result.tokensIn || 0) + (result.tokensOut || 0);
+      setAgents((prev) =>
+        prev.map((a) =>
+          a.id === (activeAcct?.providerId || readyAgent.id)
+            ? { ...a, rpdUsed: a.rpdUsed + 1, rpmUsed: a.rpmUsed + 1 }
+            : a
+        )
+      );
+      setTasks((prev) => [
+        {
+          id: `task-${Date.now()}`,
+          title: content.slice(0, 48),
+          prompt: content,
+          project: folderPath,
+          agentSummary: activeAcct?.providerId || readyAgent.id,
+          stepsCount: 1,
+          durationSec: elapsedSec,
+          tokens: tokCount,
+          status: 'Completed',
+          timestamp: 'Just now',
+        },
+        ...prev,
+      ]);
+    }
+
+    setChatThreads((prev) =>
+      prev.map((t) =>
+        t.id === targetThreadId
+          ? {
+              ...t,
+              messages: [...t.messages, assistantMsg],
             }
           : t
       )
@@ -513,6 +859,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const value = useMemo<OrchestratorContextValue>(
     () => ({
+      userName,
+      setUserName,
       activeView,
       setActiveView,
       appMode,
@@ -534,6 +882,14 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       addAccount,
       removeAccount,
       reauthAccount,
+      connectRealOAuth,
+      verifyOpenAiAccount,
+      testOllamaConnection,
+      syncLocalEnvironment,
+      openAiKey,
+      setOpenAiKey,
+      ollamaUrl,
+      setOllamaUrl,
       mcps,
       addMcp,
       toggleMcp,
@@ -549,15 +905,20 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       isExecuting,
       previewRouteForPrompt,
       assignAndRunTask,
+      pinnedProjects,
+      pinProject,
+      unpinProject,
       chatThreads,
       activeChatId,
       setActiveChatId,
       createNewChat,
+      deleteChat,
       sendChatMessage,
       toast,
       showToast,
     }),
     [
+      userName,
       activeView,
       appMode,
       theme,
@@ -566,6 +927,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       autoRotateAccounts,
       agents,
       accounts,
+      openAiKey,
+      ollamaUrl,
       mcps,
       plugins,
       tasks,
@@ -573,6 +936,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       traceLogs,
       stepOutputs,
       isExecuting,
+      pinnedProjects,
       chatThreads,
       activeChatId,
       toast,

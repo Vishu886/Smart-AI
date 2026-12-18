@@ -4,7 +4,6 @@ import {
   Bot,
   ChevronDown,
   Clock,
-  Crown,
   GitBranch,
   History,
   LayoutDashboard,
@@ -23,6 +22,12 @@ import {
   UserCheck,
   X,
   Layers,
+  Pencil,
+  Check,
+  Plus,
+  Folder,
+  Trash2,
+  X as XIcon,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { NavView, RoutingPolicy } from '../types/orchestrator';
@@ -52,6 +57,8 @@ const POLICIES: RoutingPolicy[] = [
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const {
+    userName,
+    setUserName,
     activeView,
     setActiveView,
     appMode,
@@ -62,18 +69,36 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     setRoutingPolicy,
     agents,
     resetQuotas,
+    pinnedProjects,
+    unpinProject,
+    chatThreads,
+    activeChatId,
+    setActiveChatId,
+    createNewChat,
+    deleteChat,
     showToast,
     toast,
   } = useOrchestrator();
 
+  const [isEditingName, setIsEditingName] = React.useState(false);
+  const [nameDraft, setNameDraft] = React.useState(userName);
+
+  React.useEffect(() => {
+    setNameDraft(userName);
+  }, [userName]);
+
+  const commitName = () => {
+    setUserName(nameDraft);
+    setIsEditingName(false);
+  };
+
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCliCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
 
-  // Chat view has its own dedicated 3-column layout from the screenshots, with a top bar
   const isChatView = activeView === 'chat';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-primary)]">
+    <div className="h-screen overflow-hidden flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-primary)]">
       {/* Top Status Bar */}
       <header className="border-b border-[var(--color-border-subtle)] bg-[var(--color-sidebar)]/95 backdrop-blur sticky top-0 z-40">
         <div className="px-4 h-12 flex items-center justify-between gap-3">
@@ -212,27 +237,58 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         </div>
       </header>
 
-      {/* Main Body */}
-      {isChatView ? (
-        <main className="flex-1 flex min-h-0 overflow-hidden">{children}</main>
-      ) : (
-        <div className="flex-1 flex min-h-0">
+      {/* Main Body — unified sidebar across ALL views */}
+      <div className="flex-1 flex min-h-0">
           {/* Left Sidebar (~220px) */}
-          <aside className="w-[220px] shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--color-border-subtle)] flex flex-col justify-between p-3 hidden lg:flex">
-            <div>
-              {/* Profile */}
-              <div className="flex flex-col items-center py-4 border-b border-[var(--color-border-subtle)] mb-3">
+          <aside className="w-[220px] shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--color-border-subtle)] flex flex-col justify-between p-3 hidden lg:flex min-h-0">
+            <div className="flex-1 min-h-0 flex flex-col">
+              {/* Profile (Editable Name) */}
+              <div className="flex flex-col items-center py-3 border-b border-[var(--color-border-subtle)] mb-2.5 shrink-0">
                 <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#8755F5] to-[#438FEA] p-0.5 mb-2">
                   <div className="w-full h-full rounded-full bg-[#151F32] flex items-center justify-center text-[15px] font-semibold text-white">
-                    V
+                    {userName.charAt(0).toUpperCase()}
                   </div>
                 </div>
-                <div className="text-[14px] font-semibold">Hi, Vishal!</div>
+                {isEditingName ? (
+                  <div className="flex items-center gap-1.5 w-full px-1">
+                    <input
+                      type="text"
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitName();
+                        if (e.key === 'Escape') {
+                          setNameDraft(userName);
+                          setIsEditingName(false);
+                        }
+                      }}
+                      autoFocus
+                      aria-label="Your Name for AI"
+                      className="w-full px-2 py-1 rounded bg-[var(--color-input)] border border-[#8755F5] text-[13px] text-center focus:outline-none"
+                    />
+                    <button
+                      onClick={commitName}
+                      aria-label="Save Name"
+                      className="p-1 rounded bg-[#8755F5] text-white cursor-pointer shrink-0"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setIsEditingName(true)}
+                    title="Click to edit the name AI calls you"
+                    className="group inline-flex items-center gap-1.5 text-[14px] font-semibold hover:text-[#A36AFF] transition-colors cursor-pointer"
+                  >
+                    <span>Hi, {userName}!</span>
+                    <Pencil className="w-3 h-3 opacity-50 group-hover:opacity-100" />
+                  </button>
+                )}
                 <div className="text-[11px] text-[var(--color-text-muted)]">Free Tier • Local CLIs</div>
               </div>
 
               {/* Navigation */}
-              <nav className="space-y-1">
+              <nav className="space-y-1 shrink-0">
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const active = activeView === item.id;
@@ -240,7 +296,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     <button
                       key={item.id}
                       onClick={() => setActiveView(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all cursor-pointer ${
                         active
                           ? 'bg-[#8755F5] text-white shadow-sm shadow-[#8755F5]/25'
                           : 'text-[var(--color-text-muted)] hover:text-white hover:bg-[var(--color-elevated)]'
@@ -252,23 +308,101 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   );
                 })}
               </nav>
-            </div>
 
-            {/* Go Premium Card */}
-            <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-b from-[#231B42] to-[#151F32] border border-[#8755F5]/40 text-center">
-              <div className="w-8 h-8 rounded-full bg-[#8755F5]/20 border border-[#8755F5]/40 flex items-center justify-center mx-auto mb-2">
-                <Crown className="w-4 h-4 text-[#A36AFF]" />
+              {/* Persistent New Chat & Scrollable Chat History under Spec & Tokens */}
+              <div className="mt-3 pt-3 border-t border-[var(--color-border-subtle)] flex-1 min-h-0 flex flex-col gap-2.5">
+                <button
+                  onClick={() => {
+                    createNewChat();
+                    setActiveView('chat');
+                  }}
+                  className="w-full py-1.5 px-3 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium flex items-center justify-between transition-colors shrink-0 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Plus className="w-3.5 h-3.5" />
+                    New Chat
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">Ctrl N</span>
+                </button>
+
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+                  <div>
+                    <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">
+                      Pinned Projects
+                    </div>
+                    {pinnedProjects.length === 0 ? (
+                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]/60">
+                        None pinned
+                      </div>
+                    ) : (
+                      <div className="space-y-0.5 text-[12px]">
+                        {pinnedProjects.map((proj) => (
+                          <div
+                            key={proj}
+                            className="group flex items-center justify-between gap-1 px-2 py-1 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-elevated)]"
+                          >
+                            <button
+                              onClick={() => setActiveView('chat')}
+                              className="flex items-center gap-1.5 min-w-0 cursor-pointer"
+                            >
+                              <Folder className="w-3.5 h-3.5 text-[#A36AFF] shrink-0" />
+                              <span className="truncate">{proj}</span>
+                            </button>
+                            <button
+                              onClick={() => unpinProject(proj)}
+                              aria-label={`Unpin ${proj}`}
+                              className="opacity-0 group-hover:opacity-100 hover:text-[#F05868] cursor-pointer"
+                            >
+                              <XIcon className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">
+                      Chat History
+                    </div>
+                    {chatThreads.length === 0 ? (
+                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]/60">
+                        No chats yet
+                      </div>
+                    ) : (
+                      <div className="space-y-0.5 text-[12px]">
+                        {chatThreads.map((thread) => (
+                          <div
+                            key={thread.id}
+                            className={`group flex items-center justify-between gap-1 px-2 py-1 rounded-lg transition-colors ${
+                              activeView === 'chat' && thread.id === activeChatId
+                                ? 'bg-[#231B42] text-white border border-[#8755F5]/50'
+                                : 'text-[var(--color-text-muted)] hover:bg-[var(--color-elevated)]'
+                            }`}
+                          >
+                            <button
+                              onClick={() => {
+                                setActiveChatId(thread.id);
+                                setActiveView('chat');
+                              }}
+                              className="flex-1 text-left truncate cursor-pointer"
+                            >
+                              {thread.title}
+                            </button>
+                            <button
+                              onClick={() => deleteChat(thread.id)}
+                              aria-label={`Delete ${thread.title}`}
+                              className="opacity-0 group-hover:opacity-100 hover:text-[#F05868] cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="text-[13px] font-semibold text-white">Go Premium</div>
-              <p className="text-[11px] text-[var(--color-text-muted)] mt-1 mb-3 leading-snug">
-                Unlock higher limits, more agents & audits.
-              </p>
-              <button
-                onClick={() => showToast('Orchestrator Pro: Unlimited CLI pools & audit exports')}
-                className="w-full py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
-              >
-                Upgrade Now
-              </button>
             </div>
           </aside>
 
@@ -293,11 +427,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           </div>
 
           {/* Main Content Area */}
-          <main className="flex-1 overflow-y-auto p-5 lg:p-6 pb-20 lg:pb-8">
-            <div className="max-w-[1380px] mx-auto">{children}</div>
-          </main>
+          {isChatView ? (
+            <main className="flex-1 flex min-h-0 overflow-hidden pb-14 lg:pb-0">{children}</main>
+          ) : (
+            <main className="flex-1 overflow-y-auto p-5 lg:p-6 pb-20 lg:pb-8">
+              <div className="max-w-[1380px] mx-auto">{children}</div>
+            </main>
+          )}
         </div>
-      )}
 
       {/* Toast Notification */}
       {toast && (

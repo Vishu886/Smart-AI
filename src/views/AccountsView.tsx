@@ -5,11 +5,11 @@ import {
   KeyRound,
   Plus,
   RefreshCw,
-  Server,
   UserPlus,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { TierBadge } from '../components/AgentCard';
+import { verifyRealApiKey } from '../utils/realBridge';
 
 export const AccountsView: React.FC = () => {
   const {
@@ -17,24 +17,35 @@ export const AccountsView: React.FC = () => {
     addAccount,
     removeAccount,
     reauthAccount,
+    connectRealOAuth,
+    verifyOpenAiAccount,
+    testOllamaConnection,
+    syncLocalEnvironment,
+    openAiKey,
+    ollamaUrl,
     autoRotateAccounts,
     setAutoRotateAccounts,
     showToast,
   } = useOrchestrator();
 
-  const [openAiKey, setOpenAiKey] = useState('sk-proj-••••••••••••••••••••••••••••');
-  const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
+  const [openAiInput, setOpenAiInput] = useState(openAiKey || '');
+  const [ollamaInput, setOllamaInput] = useState(ollamaUrl || 'http://localhost:11434');
+  const [verifyingOpenAi, setVerifyingOpenAi] = useState(false);
+  const [testingOllama, setTestingOllama] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newProvider, setNewProvider] = useState<'agy-cli' | 'claude-cli' | 'chatgpt-cli' | 'gemini-cli'>('agy-cli');
   const [newEmail, setNewEmail] = useState('');
+  const [newApiKey, setNewApiKey] = useState('');
+  const [verifyingNew, setVerifyingNew] = useState(false);
 
   const handleQuickAdd = (providerId: 'agy-cli' | 'claude-cli' | 'chatgpt-cli' | 'gemini-cli') => {
     setNewProvider(providerId);
     setNewEmail('');
+    setNewApiKey('');
     setShowAddModal(true);
   };
 
-  const handleSubmitNewAccount = (e: React.FormEvent) => {
+  const handleSubmitNewAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmail.trim()) return;
     const providerNames: Record<string, string> = {
@@ -43,6 +54,24 @@ export const AccountsView: React.FC = () => {
       'chatgpt-cli': 'ChatGPT / Codex',
       'gemini-cli': 'Gemini CLI',
     };
+
+    const verifyProvider: 'gemini' | 'openai' | 'anthropic' =
+      newProvider === 'claude-cli'
+        ? 'anthropic'
+        : newProvider === 'chatgpt-cli'
+        ? 'openai'
+        : 'gemini';
+
+    if (newApiKey.trim()) {
+      setVerifyingNew(true);
+      const check = await verifyRealApiKey(verifyProvider, newApiKey.trim());
+      setVerifyingNew(false);
+      if (!check.ok) {
+        showToast(`Key verification failed (${check.error}). Check your API/Auth key.`);
+        return;
+      }
+    }
+
     addAccount({
       label: newEmail.trim(),
       emailOrHandle: newEmail.trim(),
@@ -51,9 +80,22 @@ export const AccountsView: React.FC = () => {
       tier: 'FREE',
       authStatus: 'Authenticated',
       remainingPct: 100,
-      resetIn: '6h 00m',
+      resetIn: newApiKey.trim() ? 'Live Key' : 'CLI Only',
+      apiKey: newApiKey.trim() || undefined,
     });
     setShowAddModal(false);
+  };
+
+  const handleVerifyOpenAi = async () => {
+    setVerifyingOpenAi(true);
+    await verifyOpenAiAccount(openAiInput);
+    setVerifyingOpenAi(false);
+  };
+
+  const handleTestOllama = async () => {
+    setTestingOllama(true);
+    await testOllamaConnection(ollamaInput);
+    setTestingOllama(false);
   };
 
   return (
@@ -63,11 +105,19 @@ export const AccountsView: React.FC = () => {
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight">Accounts & One-Click Login</h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
-            Manage multi-account OAuth sessions, API keys, and automatic quota rotation.
+            Link real OAuth CLI sessions, verify live OpenAI/Ollama endpoints, and configure quota rotation.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            onClick={syncLocalEnvironment}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-card)] hover:bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#16C784]" />
+            Sync Real CLIs
+          </button>
+
           <button
             onClick={() => setAutoRotateAccounts(!autoRotateAccounts)}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
@@ -92,14 +142,14 @@ export const AccountsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Account Inline Form Modal */}
+      {/* Add Account Inline Form */}
       {showAddModal && (
         <form
           onSubmit={handleSubmitNewAccount}
           className="p-4 rounded-xl bg-[var(--color-card)] border border-[#8755F5] space-y-3"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-[14px] font-semibold">Connect OAuth Account</h3>
+            <h3 className="text-[14px] font-semibold">Link Real Provider Account</h3>
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
@@ -116,24 +166,45 @@ export const AccountsView: React.FC = () => {
               className="px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px]"
             >
               <option value="agy-cli">Antigravity (agy)</option>
-              <option value="claude-cli">Claude Code (claude)</option>
-              <option value="chatgpt-cli">ChatGPT / Codex (codex)</option>
-              <option value="gemini-cli">Gemini CLI</option>
+              <option value="claude-cli">Claude Code / Anthropic</option>
+              <option value="chatgpt-cli">ChatGPT / OpenAI</option>
+              <option value="gemini-cli">Gemini CLI / Google AI</option>
             </select>
             <input
               type="text"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="Account email or label (e.g. dev2@studio.io)"
-              className="sm:col-span-2 px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
+              placeholder="Account email or label (e.g. name@gmail.com)"
+              className="px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
             />
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={newApiKey}
+                onChange={(e) => setNewApiKey(e.target.value)}
+                placeholder="Paste API / Auth Key (AIza..., sk-...)"
+                aria-label="API or Auth Key"
+                className="flex-1 px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => connectRealOAuth(newProvider)}
+                className="px-2.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] whitespace-nowrap cursor-pointer"
+              >
+                Get Key
+              </button>
+            </div>
           </div>
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              Paste your API/Auth key above so Smart AI can verify it live and run real prompts.
+            </span>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
+              disabled={verifyingNew}
+              className="px-4 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium cursor-pointer shrink-0"
             >
-              Authorize & Save Account
+              {verifyingNew ? 'Verifying Key...' : 'Verify & Link Account'}
             </button>
           </div>
         </form>
@@ -193,7 +264,11 @@ export const AccountsView: React.FC = () => {
           <button
             onClick={() => {
               const expired = accounts.find((a) => a.providerId === 'chatgpt-cli');
-              if (expired) reauthAccount(expired.id);
+              if (expired) {
+                reauthAccount(expired.id);
+              } else {
+                connectRealOAuth('chatgpt-cli');
+              }
             }}
             className="w-full py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
           >
@@ -222,12 +297,12 @@ export const AccountsView: React.FC = () => {
           </button>
         </div>
 
-        {/* OpenAI API */}
+        {/* OpenAI API (Real verification) */}
         <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between">
             <div>
               <h3 className="text-[14px] font-semibold">OpenAI API</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">API Key • $2.00/day cap</p>
+              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">Live API Key • $2.00/day cap</p>
             </div>
             <TierBadge tier="PAID" />
           </div>
@@ -236,36 +311,45 @@ export const AccountsView: React.FC = () => {
               <KeyRound className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
-                value={openAiKey}
-                onChange={(e) => setOpenAiKey(e.target.value)}
+                value={openAiInput}
+                onChange={(e) => setOpenAiInput(e.target.value)}
+                placeholder="sk-proj-..."
                 aria-label="OpenAI API Key"
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:outline-none focus:border-[#8755F5]"
               />
             </div>
             <button
-              onClick={() => showToast('OpenAI API key verified ($1.86/day remaining)')}
-              className="px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer"
+              onClick={handleVerifyOpenAi}
+              disabled={verifyingOpenAi}
+              className="px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer disabled:opacity-50"
             >
-              Verify
+              {verifyingOpenAi ? 'Checking...' : 'Verify'}
             </button>
           </div>
         </div>
 
-        {/* Ollama Local */}
+        {/* Ollama Local (Real endpoint test) */}
         <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between">
-            <div>
+            <div className="min-w-0 flex-1 pr-2">
               <h3 className="text-[14px] font-semibold">Ollama Local</h3>
-              <p className="font-mono text-[11px] text-[var(--color-text-muted)] mt-0.5">{ollamaUrl}</p>
+              <input
+                type="text"
+                value={ollamaInput}
+                onChange={(e) => setOllamaInput(e.target.value)}
+                aria-label="Ollama Endpoint URL"
+                className="w-full mt-1 px-2 py-1 rounded bg-[var(--color-input)] border border-[var(--color-border-subtle)] font-mono text-[11px] text-[var(--color-text-muted)] focus:outline-none focus:border-[#8755F5]"
+              />
             </div>
             <TierBadge tier="LOCAL" />
           </div>
           <button
-            onClick={() => showToast(`Connected to Ollama at ${ollamaUrl} (3 models ready)`)}
-            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+            onClick={handleTestOllama}
+            disabled={testingOllama}
+            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Test Local Endpoint
+            <RefreshCw className={`w-3.5 h-3.5 ${testingOllama ? 'animate-spin' : ''}`} />
+            {testingOllama ? 'Testing...' : 'Test Local Endpoint'}
           </button>
         </div>
       </div>
@@ -309,7 +393,14 @@ export const AccountsView: React.FC = () => {
 
                 return (
                   <tr key={acct.id} className="hover:bg-[var(--color-elevated)]/40">
-                    <td className="py-2.5 px-3 font-mono text-[12px]">{acct.label}</td>
+                    <td className="py-2.5 px-3 font-mono text-[12px]">
+                      <span>{acct.label}</span>
+                      {acct.isReal && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[#0F2924] text-[#16C784] text-[9px]">
+                          LINKED
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-[var(--color-text-muted)] font-mono text-[11px]">
                       {acct.providerId}
                     </td>

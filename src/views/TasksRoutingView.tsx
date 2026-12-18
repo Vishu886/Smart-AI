@@ -23,10 +23,8 @@ export const TasksRoutingView: React.FC = () => {
     showToast,
   } = useOrchestrator();
 
-  const [project, setProject] = useState('agent-orchestrator-rs (Rust)');
-  const [prompt, setPrompt] = useState(
-    'Refactor the async rate-limiter in @filesystem src/router/limiter.rs, update the Tauri status IPC, and run /security-audit plus /docs-sync'
-  );
+  const [project, setProject] = useState('Current Workspace');
+  const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState('Smart Auto-Distribute');
   const [target, setTarget] = useState('Auto: Best Free & Quota Available');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -192,7 +190,15 @@ export const TasksRoutingView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-subtle)]">
-              {activeRoutePlan.map((row) => (
+              {activeRoutePlan.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-4 px-3 text-center text-[var(--color-text-muted)]">
+                    Enter a task prompt above and click <strong>Preview Route</strong> or{' '}
+                    <strong>Assign & Run</strong> to plan agent distribution.
+                  </td>
+                </tr>
+              ) : (
+                activeRoutePlan.map((row) => (
                 <tr key={row.stepId} className="hover:bg-[var(--color-elevated)]/50">
                   <td className="py-2.5 px-3 font-medium">{row.label}</td>
                   <td className="py-2.5 px-3 font-mono text-[11px]">
@@ -209,7 +215,8 @@ export const TasksRoutingView: React.FC = () => {
                   </td>
                   <td className="py-2.5 px-3 text-[var(--color-text-muted)]">{row.reason}</td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
@@ -228,7 +235,10 @@ export const TasksRoutingView: React.FC = () => {
         </div>
 
         <div className="p-3.5 rounded-xl bg-[#080D19] border border-[var(--color-border-subtle)] font-mono text-[12px] space-y-1.5">
-          {traceLogs.map((log) => {
+          {traceLogs.length === 0 ? (
+            <div className="text-[#77849C]">Waiting for task execution...</div>
+          ) : (
+            traceLogs.map((log) => {
             const dotColor =
               log.type === 'planner'
                 ? 'text-[#A36AFF]'
@@ -246,7 +256,8 @@ export const TasksRoutingView: React.FC = () => {
                 </span>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </div>
 

@@ -1,49 +1,51 @@
 import React, { useState } from 'react';
 import {
   ArrowUp,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
   Code2,
-  Compass,
   Copy,
   Edit3,
   Folder,
   FolderPlus,
-  LayoutDashboard,
   Mic,
-  Plug,
+  Pin,
   Plus,
   RefreshCw,
-  Search,
-  Server,
   Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { AutocompleteComposer, HighlightedTokens } from '../components/AutocompleteComposer';
 
 export const ChatView: React.FC = () => {
   const {
+    userName,
     agents,
+    tasks,
+    pinProject,
     chatThreads,
     activeChatId,
-    setActiveChatId,
-    createNewChat,
     sendChatMessage,
-    setActiveView,
     showToast,
   } = useOrchestrator();
 
-  const activeThread = chatThreads.find((t) => t.id === activeChatId) ?? chatThreads[0];
+  const activeThread = chatThreads.find((t) => t.id === activeChatId) ?? null;
   const [composerText, setComposerText] = useState('');
   const [folderExpanded, setFolderExpanded] = useState(true);
-  const [folderPath, setFolderPath] = useState(activeThread?.folderPath || '~/Projects/website-redesign');
+  const [folderPath, setFolderPath] = useState(activeThread?.folderPath || '~/Projects/smart-ai');
   const [routeMode, setRouteMode] = useState('Auto Route (Best Free)');
   const [copiedCode, setCopiedCode] = useState(false);
 
+  const dirInputRef = React.useRef<HTMLInputElement>(null);
+
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
+  const totalRequests = agents.reduce((sum, a) => sum + a.rpdUsed, 0);
+  const totalTokens = tasks.reduce((sum, t) => sum + t.tokens, 0);
+  const totalSpend = agents.reduce((sum, a) => sum + (a.spendUsed ?? 0), 0);
 
   const handleSend = () => {
     if (!composerText.trim()) return;
@@ -58,109 +60,54 @@ export const ChatView: React.FC = () => {
     setTimeout(() => setCopiedCode(false), 1500);
   };
 
+  const handleChooseFolder = async () => {
+    if (window.smartAi?.selectFolder) {
+      const picked = await window.smartAi.selectFolder();
+      if (picked) {
+        setFolderPath(picked);
+        showToast(`Selected folder ${picked}`);
+        return;
+      }
+    }
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const dirHandle = await window.showDirectoryPicker();
+        setFolderPath(dirHandle.name);
+        showToast(`Selected folder: ${dirHandle.name}`);
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    dirInputRef.current?.click();
+  };
+
+  const handleFallbackDirPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      const rel = files[0].webkitRelativePath || files[0].name;
+      const topFolder = rel.split('/')[0];
+      if (topFolder) {
+        setFolderPath(topFolder);
+        showToast(`Selected folder: ${topFolder}`);
+      }
+    }
+  };
+
+  const handlePinCurrentFolder = () => {
+    const folderName = folderPath.split(/[\\/]/).filter(Boolean).pop() || folderPath;
+    pinProject(folderName);
+  };
+
   return (
-    <div className="flex-1 flex min-h-0 w-full">
-      {/* Left Sidebar (Chat Navigation) */}
-      <aside className="w-[230px] shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--color-border-subtle)] flex flex-col justify-between p-3 hidden md:flex">
-        <div className="space-y-4 overflow-y-auto pr-1">
-          <button
-            onClick={createNewChat}
-            className="w-full py-2 px-3 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium flex items-center justify-between transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5" />
-              New Chat
-            </span>
-            <span className="font-mono text-[10px] opacity-80">Ctrl N</span>
-          </button>
-
-          <div className="space-y-0.5 text-[12px]">
-            {[
-              { label: 'Dashboard', icon: LayoutDashboard, onClick: () => setActiveView('dashboard') },
-              { label: 'Search', icon: Search, shortcut: 'Ctrl K', onClick: () => setActiveView('dashboard') },
-              { label: 'Projects', icon: Folder, onClick: () => setActiveView('tasks') },
-              { label: 'Your Library', icon: BookOpen, onClick: () => setActiveView('history') },
-              { label: 'Explore', icon: Compass, onClick: () => setActiveView('spec') },
-              { label: 'Plugins', icon: Plug, onClick: () => setActiveView('plugins') },
-              { label: 'MCP Servers', icon: Server, onClick: () => setActiveView('mcps') },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  onClick={item.onClick}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-white hover:bg-[var(--color-elevated)] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Icon className="w-3.5 h-3.5" />
-                    {item.label}
-                  </span>
-                  {item.shortcut && <span className="font-mono text-[10px]">{item.shortcut}</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <div>
-            <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-              Pinned Projects
-            </div>
-            <div className="space-y-1 text-[12px]">
-              {['agent-orchestrator-rs', 'Lightshift (Unreal)'].map((proj) => (
-                <div
-                  key={proj}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-elevated)] cursor-pointer"
-                >
-                  <Folder className="w-3.5 h-3.5 text-[#A36AFF]" />
-                  <span className="truncate">{proj}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-              Chat History
-            </div>
-            <div className="space-y-1 text-[12px]">
-              {chatThreads.map((thread) => (
-                <button
-                  key={thread.id}
-                  onClick={() => setActiveChatId(thread.id)}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-lg truncate transition-colors cursor-pointer ${
-                    thread.id === activeThread.id
-                      ? 'bg-[#231B42] text-white border border-[#8755F5]/50'
-                      : 'text-[var(--color-text-muted)] hover:bg-[var(--color-elevated)]'
-                  }`}
-                >
-                  {thread.title}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* User Footer */}
-        <div className="pt-3 border-t border-[var(--color-border-subtle)] flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#8755F5] to-[#438FEA] flex items-center justify-center text-[12px] font-semibold text-white shrink-0">
-            V
-          </div>
-          <div className="min-w-0">
-            <div className="text-[12px] font-semibold truncate">Vishal</div>
-            <div className="text-[10px] text-[var(--color-text-muted)] truncate">
-              Free Tier • Local CLIs
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Center Stage */}
+    <div className="flex-1 flex min-h-0 w-full text-[13px]">
+      {/* Center Stage (New Chat & History live in the main left sidebar under Spec & Tokens) */}
       <section className="flex-1 flex flex-col min-w-0 bg-[var(--color-canvas)]">
         <div className="flex-1 overflow-y-auto p-5">
-          {activeThread.messages.length === 0 ? (
+          {!activeThread || activeThread.messages.length === 0 ? (
             /* Empty State */
             <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center space-y-5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[11px]">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[12px]">
                 <span className="w-2 h-2 rounded-full bg-[#16C784]" />
                 <span>
                   {readyCount}/{agents.length} Agents Ready • {freeCount} Free/CLI
@@ -168,9 +115,9 @@ export const ChatView: React.FC = () => {
               </div>
 
               <div>
-                <h1 className="text-[28px] font-semibold tracking-tight flex items-center justify-center gap-2">
+                <h1 className="text-[26px] font-semibold tracking-tight flex items-center justify-center gap-2">
                   <Sparkles className="w-6 h-6 text-[#A36AFF]" />
-                  Good evening, Vishal.
+                  Good evening, {userName}.
                 </h1>
                 <p className="text-[13px] text-[var(--color-text-muted)] mt-1">
                   Ask, plan, build, or route multi-step tasks across your AI agents.
@@ -299,10 +246,9 @@ export const ChatView: React.FC = () => {
         {/* Project Composer (Expanded / Collapsed) */}
         <div className="p-4 border-t border-[var(--color-border-subtle)] bg-[var(--color-canvas)]">
           <div className="max-w-3xl mx-auto p-3 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
-            {/* Project Folder Selector Bar */}
             {folderExpanded ? (
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-[12px]">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded bg-[#231B42] text-[#A36AFF] font-medium">
                       Project
@@ -314,7 +260,7 @@ export const ChatView: React.FC = () => {
                     aria-label="Collapse project folder"
                     className="text-[var(--color-text-muted)] hover:text-white cursor-pointer"
                   >
-                    <ChevronUp className="w-3.5 h-3.5" />
+                    <ChevronUp className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -323,26 +269,41 @@ export const ChatView: React.FC = () => {
                     value={folderPath}
                     onChange={(e) => setFolderPath(e.target.value)}
                     aria-label="Project folder path"
-                    className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[11px]"
+                    className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]"
                   />
                   <button
-                    onClick={() => showToast(`Selected folder ${folderPath}`)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
+                    onClick={handleChooseFolder}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
                   >
-                    <Folder className="w-3 h-3" />
+                    <Folder className="w-3.5 h-3.5" />
                     Choose folder
+                  </button>
+                  <input
+                    ref={dirInputRef}
+                    type="file"
+                    onChange={handleFallbackDirPick}
+                    className="hidden"
+                    {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                  />
+                  <button
+                    onClick={handlePinCurrentFolder}
+                    title="Pin current project folder to sidebar"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
+                  >
+                    <Pin className="w-3.5 h-3.5 text-[#A36AFF]" />
+                    Pin
                   </button>
                   <button
                     onClick={() => setFolderPath('~/Projects/new-orchestrated-app')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
                   >
-                    <FolderPlus className="w-3 h-3" />
+                    <FolderPlus className="w-3.5 h-3.5" />
                     New folder
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] text-[11px]">
+              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] text-[12px]">
                 <div className="flex items-center gap-2 font-mono">
                   <span className="px-2 py-0.5 rounded bg-[#231B42] text-[#A36AFF] font-sans">Project</span>
                   <span>{folderPath}</span>
@@ -352,7 +313,7 @@ export const ChatView: React.FC = () => {
                   className="text-[#A36AFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   Change
-                  <ChevronDown className="w-3 h-3" />
+                  <ChevronDown className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
@@ -369,16 +330,16 @@ export const ChatView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setComposerText((prev) => `${prev} @filesystem `)}
-                  className="w-7 h-7 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
                   aria-label="Attach context"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                 </button>
                 <select
                   value={routeMode}
                   onChange={(e) => setRouteMode(e.target.value)}
                   aria-label="Chat routing mode"
-                  className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[11px]"
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px]"
                 >
                   <option>Auto Route (Best Free)</option>
                   <option>agy-cli (Local)</option>
@@ -389,17 +350,17 @@ export const ChatView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => showToast('Voice input ready')}
-                  className="w-7 h-7 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
                   aria-label="Voice input"
                 >
-                  <Mic className="w-3.5 h-3.5" />
+                  <Mic className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleSend}
-                  className="w-7 h-7 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white flex items-center justify-center cursor-pointer"
                   aria-label="Send message"
                 >
-                  <ArrowUp className="w-3.5 h-3.5" />
+                  <ArrowUp className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -411,7 +372,7 @@ export const ChatView: React.FC = () => {
       <aside className="w-[260px] shrink-0 bg-[var(--color-sidebar)] border-l border-[var(--color-border-subtle)] flex-col justify-between p-3 hidden xl:flex">
         <div className="space-y-3 overflow-y-auto">
           <div className="flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold">Agent Fleet ({agents.length})</h3>
+            <h3 className="text-[14px] font-semibold">Agent Fleet ({agents.length})</h3>
           </div>
 
           <div className="space-y-2">
@@ -449,10 +410,10 @@ export const ChatView: React.FC = () => {
                   className="p-2.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="text-[12px] font-semibold truncate">{ag.name}</div>
-                    <div className={`font-mono text-[10px] ${statusColor}`}>{statusLabel}</div>
+                    <div className="text-[13px] font-semibold truncate">{ag.name}</div>
+                    <div className={`font-mono text-[11px] ${statusColor}`}>{statusLabel}</div>
                   </div>
-                  <div className="font-mono text-[11px] text-[var(--color-text-muted)] shrink-0">
+                  <div className="font-mono text-[12px] text-[var(--color-text-muted)] shrink-0">
                     {rightMetric}
                   </div>
                 </div>
@@ -463,19 +424,19 @@ export const ChatView: React.FC = () => {
 
         {/* Pinned Usage (Today) Footer */}
         <div className="pt-3 border-t border-[var(--color-border-subtle)] space-y-2">
-          <div className="text-[11px] font-semibold text-[var(--color-text-muted)]">Usage (Today)</div>
+          <div className="text-[12px] font-semibold text-[var(--color-text-muted)]">Usage (Today)</div>
           <div className="grid grid-cols-3 gap-1.5 font-mono">
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
-              <div className="text-[9px] text-[var(--color-text-muted)]">Requests</div>
-              <div className="text-[11px] font-semibold">3,420</div>
+              <div className="text-[10px] text-[var(--color-text-muted)]">Requests</div>
+              <div className="text-[12px] font-semibold">{totalRequests}</div>
             </div>
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
-              <div className="text-[9px] text-[var(--color-text-muted)]">Tokens</div>
-              <div className="text-[11px] font-semibold text-[#16C784]">2.18M</div>
+              <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>
+              <div className="text-[12px] font-semibold text-[#16C784]">{totalTokens.toLocaleString()}</div>
             </div>
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
-              <div className="text-[9px] text-[var(--color-text-muted)]">Spend</div>
-              <div className="text-[11px] font-semibold">$4.28</div>
+              <div className="text-[10px] text-[var(--color-text-muted)]">Spend</div>
+              <div className="text-[12px] font-semibold">${totalSpend.toFixed(2)}</div>
             </div>
           </div>
         </div>

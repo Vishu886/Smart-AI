@@ -25,6 +25,7 @@ import { WEEKLY_USAGE_BARS } from '../data/mockData';
 
 export const DashboardView: React.FC = () => {
   const {
+    userName,
     agents,
     toggleAgentEnabled,
     setActiveView,
@@ -40,6 +41,11 @@ export const DashboardView: React.FC = () => {
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCliCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
 
+  const totalTasks = tasks.length;
+  const totalTokens = tasks.reduce((sum, t) => sum + t.tokens, 0);
+  const totalRequests = agents.reduce((sum, a) => sum + a.rpdUsed, 0);
+  const totalSpend = agents.reduce((sum, a) => sum + (a.spendUsed ?? 0), 0);
+
   const filteredAgents = agents.filter(
     (a) =>
       a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -47,7 +53,7 @@ export const DashboardView: React.FC = () => {
   );
   const visibleAgents = showAllAgents ? filteredAgents : filteredAgents.slice(0, 4);
 
-  const maxBar = Math.max(...WEEKLY_USAGE_BARS.map((b) => b.requests));
+  const maxBar = Math.max(1, ...WEEKLY_USAGE_BARS.map((b) => b.requests));
 
   return (
     <div className="space-y-5">
@@ -80,13 +86,13 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#8755F5] to-[#438FEA] p-0.5 shrink-0 shadow-lg shadow-[#8755F5]/20">
               <div className="w-full h-full rounded-[14px] bg-[#151F32] flex items-center justify-center text-xl font-bold text-white">
-                V
+                {userName.charAt(0).toUpperCase()}
               </div>
             </div>
             <div>
               <h2 className="text-[18px] font-semibold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#A36AFF]" />
-                Good Evening, Vishal!
+                Good Evening, {userName}!
               </h2>
               <p className="text-[13px] text-[var(--color-text-muted)] mt-0.5 max-w-md">
                 Your AI Agent Fleet is ready. Create, route, and run multi-step tasks across your local CLIs and APIs.
@@ -139,14 +145,8 @@ export const DashboardView: React.FC = () => {
               <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
-              <div className="font-mono text-[18px] font-semibold">1,248</div>
-              <div className="text-[11px] text-[var(--color-text-muted)] flex items-center gap-1">
-                Tasks (30d)
-                <span className="text-[#16C784] inline-flex items-center font-mono">
-                  <ArrowUpRight className="w-3 h-3" />
-                  +16%
-                </span>
-              </div>
+              <div className="font-mono text-[18px] font-semibold">{totalTasks}</div>
+              <div className="text-[11px] text-[var(--color-text-muted)]">Tasks Run</div>
             </div>
           </div>
 
@@ -155,14 +155,8 @@ export const DashboardView: React.FC = () => {
               <Coins className="w-4 h-4" />
             </div>
             <div>
-              <div className="font-mono text-[18px] font-semibold">$4.28</div>
-              <div className="text-[11px] text-[var(--color-text-muted)] flex items-center gap-1">
-                Spend (30d)
-                <span className="text-[#16C784] inline-flex items-center font-mono">
-                  <ArrowDownRight className="w-3 h-3" />
-                  -18%
-                </span>
-              </div>
+              <div className="font-mono text-[18px] font-semibold">${totalSpend.toFixed(2)}</div>
+              <div className="text-[11px] text-[var(--color-text-muted)]">Total Spend</div>
             </div>
           </div>
         </div>
@@ -254,21 +248,27 @@ export const DashboardView: React.FC = () => {
             <div className="grid grid-cols-3 gap-2">
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
                 <div className="text-[10px] text-[var(--color-text-muted)]">Requests (RPD)</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">3,420 / 10k</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">{totalRequests} / 10k</div>
                 <div className="h-1 rounded-full bg-[var(--color-input)] mt-1.5">
-                  <div className="h-full rounded-full bg-[#8755F5] w-[34%]" />
+                  <div
+                    className="h-full rounded-full bg-[#8755F5]"
+                    style={{ width: `${Math.min(100, Math.round((totalRequests / 10000) * 100))}%` }}
+                  />
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">Tokens (30d)</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">2.18M</div>
-                <div className="font-mono text-[10px] text-[#16C784] mt-1">↑ +12%</div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">{totalTokens.toLocaleString()}</div>
+                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">Session</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">Spend (30d)</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">$4.28 / $50</div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">Spend</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">${totalSpend.toFixed(2)} / $50</div>
                 <div className="h-1 rounded-full bg-[var(--color-input)] mt-1.5">
-                  <div className="h-full rounded-full bg-[#438FEA] w-[8.6%]" />
+                  <div
+                    className="h-full rounded-full bg-[#438FEA]"
+                    style={{ width: `${Math.min(100, Math.round((totalSpend / 50) * 100))}%` }}
+                  />
                 </div>
               </div>
             </div>
@@ -293,71 +293,60 @@ export const DashboardView: React.FC = () => {
 
               <div className="p-3 rounded-xl bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] flex flex-col justify-between">
                 <div className="text-[11px] font-medium">Agent Usage</div>
-                <div className="relative w-20 h-20 mx-auto my-1.5">
-                  <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                    <circle cx="18" cy="18" r="14" fill="none" stroke="#282C45" strokeWidth="4" />
-                    <circle
-                      cx="18"
-                      cy="18"
-                      r="14"
-                      fill="none"
-                      stroke="#8755F5"
-                      strokeWidth="4"
-                      strokeDasharray="34 66"
-                    />
-                    <circle
-                      cx="18"
-                      cy="18"
-                      r="14"
-                      fill="none"
-                      stroke="#16C784"
-                      strokeWidth="4"
-                      strokeDasharray="22 78"
-                      strokeDashoffset="-34"
-                    />
-                    <circle
-                      cx="18"
-                      cy="18"
-                      r="14"
-                      fill="none"
-                      stroke="#438FEA"
-                      strokeWidth="4"
-                      strokeDasharray="18 82"
-                      strokeDashoffset="-56"
-                    />
-                    <circle
-                      cx="18"
-                      cy="18"
-                      r="14"
-                      fill="none"
-                      stroke="#F4B740"
-                      strokeWidth="4"
-                      strokeDasharray="14 86"
-                      strokeDashoffset="-74"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex items-center justify-center font-mono text-[10px] font-semibold">
-                    2.18M
-                  </div>
-                </div>
-                <div className="space-y-0.5 text-[10px] font-mono">
-                  <div className="flex justify-between">
-                    <span className="text-[#A36AFF]">• agy-cli</span>
-                    <span>34%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#16C784]">• claude-cli</span>
-                    <span>22%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#438FEA]">• chatgpt-cli</span>
-                    <span>18%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#F4B740]">• gemini-cli</span>
-                    <span>14%</span>
-                  </div>
-                </div>
+                {(() => {
+                  const chartAgents = [
+                    { id: 'agy-cli', color: '#8755F5', textClass: 'text-[#A36AFF]' },
+                    { id: 'claude-cli', color: '#16C784', textClass: 'text-[#16C784]' },
+                    { id: 'chatgpt-cli', color: '#438FEA', textClass: 'text-[#438FEA]' },
+                    { id: 'gemini-cli', color: '#F4B740', textClass: 'text-[#F4B740]' },
+                  ];
+                  const shares = chartAgents.map((ca) => {
+                    const ag = agents.find((a) => a.id === ca.id);
+                    const used = ag?.rpdUsed ?? 0;
+                    const pct = totalRequests > 0 ? Math.round((used / totalRequests) * 100) : 0;
+                    return { ...ca, pct };
+                  });
+                  let offset = 0;
+
+                  return (
+                    <>
+                      <div className="relative w-20 h-20 mx-auto my-1.5">
+                        <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+                          <circle cx="18" cy="18" r="14" fill="none" stroke="#282C45" strokeWidth="4" />
+                          {shares.map((s) => {
+                            if (s.pct <= 0) return null;
+                            const currentOffset = offset;
+                            offset += s.pct;
+                            return (
+                              <circle
+                                key={s.id}
+                                cx="18"
+                                cy="18"
+                                r="14"
+                                fill="none"
+                                stroke={s.color}
+                                strokeWidth="4"
+                                strokeDasharray={`${s.pct} ${100 - s.pct}`}
+                                strokeDashoffset={-currentOffset}
+                              />
+                            );
+                          })}
+                        </svg>
+                        <div className="absolute inset-0 flex items-center justify-center font-mono text-[10px] font-semibold">
+                          {totalTokens > 0 ? totalTokens.toLocaleString() : '0'}
+                        </div>
+                      </div>
+                      <div className="space-y-0.5 text-[10px] font-mono">
+                        {shares.map((s) => (
+                          <div key={s.id} className="flex justify-between">
+                            <span className={s.textClass}>• {s.id}</span>
+                            <span>{s.pct}%</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -372,41 +361,25 @@ export const DashboardView: React.FC = () => {
                 <Activity className="w-4 h-4 text-[#A36AFF]" />
                 Live Routing Activity
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] border border-[#16C784]/30 font-mono text-[11px]">
-                • Running • 3/3 (18.4s)
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-elevated)] text-[var(--color-text-muted)] border border-[var(--color-border-hairline)] font-mono text-[11px]">
+                {tasks.length > 0 ? `${tasks.length} logged` : 'Idle'}
               </span>
             </div>
 
-            <div className="space-y-2.5 font-mono text-[11px]">
-              <div className="flex items-center justify-between text-[#16C784]">
-                <span>✓ Planner</span>
-                <span>0.6s</span>
+            {tasks.length === 0 ? (
+              <div className="text-[12px] text-[var(--color-text-muted)] py-3">
+                No routing activity yet. Link an account in Agents & Accounts and run a task to see live routing traces.
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#16C784]">✓ [step-1] → agy-cli</span>
-                <span className="text-[var(--color-text-muted)]">4.2s</span>
+            ) : (
+              <div className="space-y-2 font-mono text-[11px]">
+                {tasks.slice(0, 3).map((t) => (
+                  <div key={t.id} className="flex items-center justify-between text-[#16C784]">
+                    <span className="truncate">✓ {t.title}</span>
+                    <span className="text-[var(--color-text-muted)] shrink-0 ml-2">{t.durationSec}s</span>
+                  </div>
+                ))}
               </div>
-              <div className="p-2 rounded-lg bg-[#2B2214] border border-[#F4B740]/30 text-[#F4B740]">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" />
-                    [step-2] → chatgpt-cli
-                  </span>
-                  <span>2.1s</span>
-                </div>
-                <div className="text-[10px] mt-0.5 opacity-90">
-                  Rate limited (429) → failover to claude-cli
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#16C784]">✓ [step-2] → claude-cli (failover)</span>
-                <span className="text-[var(--color-text-muted)]">5.8s</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#16C784]">✓ [step-3] → agy-cli</span>
-                <span className="text-[var(--color-text-muted)]">5.7s</span>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Recent Tasks List */}
@@ -421,8 +394,13 @@ export const DashboardView: React.FC = () => {
               </button>
             </div>
 
-            <div className="space-y-2.5">
-              {tasks.slice(0, 3).map((task) => (
+            {tasks.length === 0 ? (
+              <div className="text-[12px] text-[var(--color-text-muted)] py-3">
+                No tasks run yet. Click <strong>New Task</strong> to assign work to your agents.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {tasks.slice(0, 3).map((task) => (
                 <button
                   key={task.id}
                   onClick={() => setActiveView('tasks')}
@@ -452,7 +430,8 @@ export const DashboardView: React.FC = () => {
                   </div>
                 </button>
               ))}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

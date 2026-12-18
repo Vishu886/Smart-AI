@@ -39,6 +39,9 @@ export interface AgentAccount {
   remainingPct: number;
   resetIn: string;
   order: number;
+  apiKey?: string;
+  endpointUrl?: string;
+  isReal?: boolean;
 }
 
 export interface AIAgent {
