@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { applySavedCustomTheme } from '../utils/customTheme';
 import {
   AIAgent,
   ActivityStep,
@@ -49,6 +50,8 @@ import {
 interface OrchestratorContextValue {
   userName: string;
   setUserName: (name: string) => void;
+  activeFolder: string;
+  setActiveFolder: (folder: string) => void;
   activeView: NavView;
   setActiveView: (v: NavView) => void;
   appMode: AppMode;
@@ -156,6 +159,13 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [userName, setUserNameState] = useState<string>(() => {
     return localStorage.getItem('smart_ai_user_name') || 'Vishal';
   });
+  const [activeFolder, setActiveFolderState] = useState<string>(() => {
+    return localStorage.getItem('smart_ai_active_folder') || '';
+  });
+  const setActiveFolder = (folder: string) => {
+    setActiveFolderState(folder);
+    localStorage.setItem('smart_ai_active_folder', folder);
+  };
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [appMode, setAppModeState] = useState<AppMode>(() => {
     const saved = localStorage.getItem('orchestrator_mode');
@@ -299,14 +309,26 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
+    if (scan.workspacePath && !localStorage.getItem('smart_ai_active_folder')) {
+      setActiveFolder(scan.workspacePath);
+    }
+
     setAgents((prev) =>
       prev.map((ag) => {
-        if (ag.id === 'ollama-local' && scan.configs.ollamaModels.length > 0) {
+        if (ag.id === 'ollama-local') {
+          if (scan.configs.ollamaModels.length > 0) {
+            return {
+              ...ag,
+              status: 'READY',
+              enabled: true,
+              description: `Ollama Local • ${scan.configs.ollamaModels.slice(0, 2).join(', ')}`,
+            };
+          }
           return {
             ...ag,
-            status: 'READY',
-            enabled: true,
-            description: `Ollama Local • ${scan.configs.ollamaModels.slice(0, 2).join(', ')}`,
+            status: 'DISABLED',
+            enabled: false,
+            description: 'Ollama not running on http://localhost:11434',
           };
         }
         const bin = scan.binaries[ag.id];
@@ -460,41 +482,71 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const refreshLiveUsage = async () => {
     const usage = await fetchLiveUsage();
-    if (!usage?.ok || !usage.agy) return;
-    const pct = usage.agy.fiveHourRemainingPct;
-    const resetIn = usage.agy.fiveHourResetIn;
-    const weeklyPct = usage.agy.weeklyRemainingPct;
-    const weeklyResetIn = usage.agy.weeklyResetIn;
-    if (pct !== null) {
-      setAgents((prev) =>
-        prev.map((ag) =>
-          ag.id === 'agy-cli'
-            ? {
-                ...ag,
-                rpdUsed: Math.round(((100 - pct) / 100) * ag.rpdLimit),
-                resetIn,
-                fiveHourLeftPct: pct,
-                fiveHourResetIn: resetIn,
-                weeklyLeftPct: weeklyPct ?? undefined,
-                weeklyResetIn,
-                status: pct <= 0 ? 'LIMIT' : ag.enabled ? 'READY' : 'DISABLED',
-              }
-            : ag
-        )
-      );
-      setAccounts((prev) =>
-        prev.map((acct) =>
-          acct.providerId === 'agy-cli'
-            ? {
-                ...acct,
-                remainingPct: pct,
-                resetIn,
-                authStatus: pct <= 0 ? 'Cooldown' : 'Authenticated',
-              }
-            : acct
-        )
-      );
-    }
+    if (!usage?.ok) return;
+
+    const agyUsage = usage.agy;
+    const claudeUsage = usage.claude;
+
+    if (!agyUsage && !claudeUsage) return;
+
+    setAgents((prev) =>
+      prev.map((ag) => {
+        if (ag.id === 'agy-cli' && agyUsage && agyUsage.fiveHourRemainingPct !== null) {
+          const pct = agyUsage.fiveHourRemainingPct;
+          return {
+            ...ag,
+            rpdUsed: Math.round(((100 - pct) / 100) * ag.rpdLimit),
+            resetIn: agyUsage.fiveHourResetIn,
+            fiveHourLeftPct: pct,
+            fiveHourResetIn: agyUsage.fiveHourResetIn,
+            fiveHourResetIso: agyUsage.fiveHourResetIso ?? null,
+            weeklyLeftPct: agyUsage.weeklyRemainingPct ?? undefined,
+            weeklyResetIn: agyUsage.weeklyResetIn,
+            weeklyResetIso: agyUsage.weeklyResetIso ?? null,
+            status: pct <= 0 ? 'LIMIT' : ag.enabled ? 'READY' : 'DISABLED',
+          };
+        }
+        if (ag.id === 'claude-cli' && claudeUsage) {
+          const pct = claudeUsage.fiveHourRemainingPct;
+          return {
+            ...ag,
+            resetIn: claudeUsage.fiveHourResetIn,
+            fiveHourLeftPct: pct,
+            fiveHourResetIn: claudeUsage.fiveHourResetIn,
+            fiveHourResetIso: claudeUsage.fiveHourResetIso ?? null,
+            weeklyLeftPct: claudeUsage.weeklyRemainingPct,
+            weeklyResetIn: claudeUsage.weeklyResetIn,
+            weeklyResetIso: claudeUsage.weeklyResetIso ?? null,
+            status: pct <= 0 ? 'LIMIT' : ag.status,
+          };
+        }
+        return ag;
+      })
+    );
+
+    setAccounts((prev) =>
+      prev.map((acct) => {
+        if (acct.providerId === 'agy-cli' && agyUsage && agyUsage.fiveHourRemainingPct !== null) {
+          const pct = agyUsage.fiveHourRemainingPct;
+          return {
+            ...acct,
+            remainingPct: pct,
+            resetIn: agyUsage.fiveHourResetIn,
+            authStatus: pct <= 0 ? 'Cooldown' : 'Authenticated',
+          };
+        }
+        if (acct.providerId === 'claude-cli' && claudeUsage) {
+          const pct = claudeUsage.fiveHourRemainingPct;
+          return {
+            ...acct,
+            remainingPct: pct,
+            resetIn: claudeUsage.fiveHourResetIn,
+            authStatus: pct <= 0 ? 'Cooldown' : acct.authStatus,
+          };
+        }
+        return acct;
+      })
+    );
   };
 
   const setAppMode = (m: AppMode) => {
@@ -512,6 +564,10 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   useEffect(() => {
+    applySavedCustomTheme();
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
     if (theme === 'light') {
       root.classList.add('light');
@@ -522,7 +578,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [theme]);
 
-  // Subtle live cooldown ticker
+  // Real-time 1s cooldown & reset countdown ticker for agents and accounts
   useEffect(() => {
     const timer = setInterval(() => {
       setAgents((prev) =>
@@ -535,6 +591,18 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
             return { ...a, cooldownSeconds: nextSec };
           }
           return a;
+        })
+      );
+      setAccounts((prev) =>
+        prev.map((acct) => {
+          if (acct.authStatus === 'Cooldown' && acct.cooldownSeconds && acct.cooldownSeconds > 0) {
+            const nextSec = acct.cooldownSeconds - 1;
+            if (nextSec === 0) {
+              return { ...acct, authStatus: 'Authenticated', cooldownSeconds: 0 };
+            }
+            return { ...acct, cooldownSeconds: nextSec };
+          }
+          return acct;
         })
       );
     }, 1000);
@@ -763,146 +831,217 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     showToast('Plugin removed');
   };
 
-  const previewRouteForPrompt = (prompt: string, target: string): RouteStepPlan[] => {
-    const readyAgents = agents.filter((a) => a.enabled && a.status !== 'DISABLED' && a.status !== 'LIMIT');
-    const primary = readyAgents[0] ?? agents[0];
+  const previewRouteForPrompt = (prompt: string, target: string, mode = 'Smart Auto-Distribute'): RouteStepPlan[] => {
+    if (!prompt.trim()) {
+      setActiveRoutePlan([]);
+      showToast('Enter a task prompt first to preview route');
+      return [];
+    }
+
+    const readyAgents = agents
+      .filter((a) => a.enabled && a.status === 'READY')
+      .sort((a, b) => {
+        const leftA = a.fiveHourLeftPct ?? Math.round(((a.rpdLimit - a.rpdUsed) / Math.max(1, a.rpdLimit)) * 100);
+        const leftB = b.fiveHourLeftPct ?? Math.round(((b.rpdLimit - b.rpdUsed) / Math.max(1, b.rpdLimit)) * 100);
+        return leftB - leftA;
+      });
+
+    if (readyAgents.length === 0) {
+      setActiveRoutePlan([]);
+      showToast('No READY agents available. Link an account or sync local CLIs first.');
+      return [];
+    }
+
+    const explicit = agents.find((a) => target.startsWith(a.id) && a.enabled && a.status === 'READY');
+    const primary = explicit ?? readyAgents[0];
     const secondary = readyAgents[1] ?? primary;
-    const tertiary = readyAgents[2] ?? secondary;
+    const tierInfo = classifyPromptTier(prompt);
+
+    const quotaStr = (ag: AIAgent) => {
+      const left = ag.fiveHourLeftPct ?? Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100);
+      return `${left}% left`;
+    };
+    const acctFor = (ag: AIAgent) =>
+      accounts.find((ac) => ac.providerId === ag.id)?.label || 'Local CLI';
+
+    if (mode === 'Single Best Agent') {
+      const single: RouteStepPlan[] = [
+        {
+          stepId: 'step-1',
+          label: `step-1: ${tierInfo.agentRole}`,
+          agentId: primary.id,
+          accountLabel: acctFor(primary),
+          skillMatch: `${tierInfo.tier} • ${tierInfo.effortLevel}`,
+          quotaLeft: quotaStr(primary),
+          score: 0.96,
+          reason: `${routingPolicy} • ${tierInfo.reason}`,
+        },
+      ];
+      setActiveRoutePlan(single);
+      return single;
+    }
 
     const newPlan: RouteStepPlan[] = [
       {
         stepId: 'step-1',
-        label: 'step-1: Core Implementation',
-        agentId: target.includes('Auto') ? secondary.id : primary.id,
-        accountLabel: 'acct-2',
-        skillMatch: secondary.skills.slice(0, 2).join(' / '),
-        quotaLeft: `${Math.max(10, Math.round(((secondary.rpdLimit - secondary.rpdUsed) / secondary.rpdLimit) * 100))}% left`,
+        label: `step-1: ${tierInfo.agentRole}`,
+        agentId: primary.id,
+        accountLabel: acctFor(primary),
+        skillMatch: `${tierInfo.tier} • ${tierInfo.effortLevel}`,
+        quotaLeft: quotaStr(primary),
         score: 0.95,
-        reason: `Best ${routingPolicy} score + healthy RPM`,
+        reason: `Highest quota (${routingPolicy})`,
       },
       {
         stepId: 'step-2',
-        label: 'step-2: Integration & UI',
-        agentId: primary.id,
-        accountLabel: 'acct-1',
-        skillMatch: primary.skills.slice(0, 2).join(' / '),
-        quotaLeft: `${Math.max(10, Math.round(((primary.rpdLimit - primary.rpdUsed) / primary.rpdLimit) * 100))}% left`,
-        score: 0.91,
-        reason: 'Highest remaining RPD + fast synthesis',
-      },
-      {
-        stepId: 'step-3',
-        label: 'step-3: Verification & Hooks',
-        agentId: tertiary.id,
-        accountLabel: 'acct-1',
-        skillMatch: tertiary.skills.slice(0, 2).join(' / '),
-        quotaLeft: `${Math.max(10, Math.round(((tertiary.rpdLimit - tertiary.rpdUsed) / tertiary.rpdLimit) * 100))}% left`,
-        score: 0.87,
-        reason: prompt.includes('/') ? 'Matched attached /plugin hooks' : '60 RPM headroom for verification',
+        label: 'step-2: Verify & Summarize',
+        agentId: secondary.id,
+        accountLabel: acctFor(secondary),
+        skillMatch: 'Tier 3 • low',
+        quotaLeft: quotaStr(secondary),
+        score: 0.9,
+        reason:
+          secondary.id === primary.id
+            ? 'Single ready CLI handles verification'
+            : 'Secondary ready CLI for verification',
       },
     ];
     setActiveRoutePlan(newPlan);
     return newPlan;
   };
 
-  const assignAndRunTask = (prompt: string, _mode: string, target: string, project: string) => {
+  const assignAndRunTask = async (prompt: string, mode: string, target: string, project: string) => {
     if (isExecuting || !prompt.trim()) return;
-    setIsExecuting(true);
-    const plan = previewRouteForPrompt(prompt, target);
+    const plan = previewRouteForPrompt(prompt, target, mode);
+    if (plan.length === 0) return;
 
+    setIsExecuting(true);
+    const tierInfo = classifyPromptTier(prompt);
     const mentionedMcps = mcps.filter((m) => prompt.includes(m.trigger)).map((m) => m.trigger);
     const mentionedPlugins = plugins.filter((p) => prompt.includes(p.trigger)).map((p) => p.trigger);
     const tags = [...mentionedMcps, ...mentionedPlugins];
-    if (tags.length === 0) tags.push('@filesystem');
 
     setTraceLogs([
       {
         id: `log-${Date.now()}-1`,
         timestamp: nowTimestamp(),
         type: 'planner',
-        message: `Planner decomposed prompt for ${userName} into ${plan.length} steps under "${routingPolicy}"`,
+        message: `Planner assigned ${tierInfo.tier} (${tierInfo.effortLevel}) • ${plan.length} step(s) in ${activeFolder || 'workspace'}`,
       },
     ]);
     setStepOutputs([]);
 
-    setTimeout(() => {
-      setTraceLogs((prev) => [
-        ...prev,
-        {
-          id: `log-${Date.now()}-2`,
-          timestamp: nowTimestamp(),
-          type: 'warning',
-          message: `${plan[0].agentId} acct-1 exhausted (429) → rotating to acct-2 (${plan[0].quotaLeft})`,
-        },
-      ]);
-    }, 650);
+    const step = plan[0];
+    const activeAcct = accounts.find((a) => a.providerId === step.agentId && a.apiKey);
 
-    setTimeout(() => {
-      setTraceLogs((prev) => [
-        ...prev,
-        {
-          id: `log-${Date.now()}-3`,
-          timestamp: nowTimestamp(),
-          type: 'warning',
-          message: `step-2: ${plan[0].agentId} cooldown triggered → failing over to agy-cli (acct-1)`,
-        },
-      ]);
-      setStepOutputs([
-        {
-          stepId: 'step-1',
-          agentId: plan[0].agentId,
-          accountLabel: plan[0].accountLabel,
-          tags,
-          tokensIn: 1280,
-          tokensOut: 610,
-          cost: '$0.00',
-          latencyMs: 1420,
-          output: `Executed step-1 for "${prompt.slice(0, 72)}..." using ${plan[0].agentId} (${plan[0].accountLabel}). All pre/post hooks passed.`,
-        },
-      ]);
-    }, 1450);
+    setTraceLogs((prev) => [
+      ...prev,
+      {
+        id: `log-${Date.now()}-start`,
+        timestamp: nowTimestamp(),
+        type: 'info',
+        message: `Dispatching ${step.stepId} to ${step.agentId} (${step.accountLabel})...`,
+      },
+    ]);
 
-    setTimeout(() => {
-      setTraceLogs((prev) => [
-        ...prev,
-        {
-          id: `log-${Date.now()}-4`,
-          timestamp: nowTimestamp(),
-          type: 'success',
-          message: `All ${plan.length} steps verified and persisted to orchestrator.db (4.24s)`,
-        },
-      ]);
-      const finalOutputs: StepOutput[] = [
-        {
-          stepId: 'step-1',
-          agentId: plan[0].agentId,
-          accountLabel: plan[0].accountLabel,
-          tags,
-          tokensIn: 1280,
-          tokensOut: 610,
-          cost: '$0.00',
-          latencyMs: 1420,
-          output: `Executed step-1 for "${prompt.slice(0, 72)}..." using ${plan[0].agentId} (${plan[0].accountLabel}). All pre/post hooks passed.`,
-        },
-        {
-          stepId: 'step-2',
-          agentId: 'agy-cli',
-          accountLabel: 'acct-1',
-          tags: tags.slice(0, 1),
-          failoverFrom: plan[0].agentId,
-          tokensIn: 940,
-          tokensOut: 430,
-          cost: '$0.00',
-          latencyMs: 1120,
-          output: `Failover completed cleanly on agy-cli (acct-1). Updated project context in ${project} and verified zero regressions.`,
-        },
-      ];
-      setStepOutputs(finalOutputs);
+    const t0 = performance.now();
+    let result = await runRealInferenceStream(
+      {
+        providerId: step.agentId,
+        prompt,
+        userName,
+        apiKey: activeAcct?.apiKey || (step.agentId === 'openai-api' ? openAiKey : undefined),
+        endpointUrl: ollamaUrl,
+        folderPath: activeFolder,
+      },
+      (evt) => {
+        if (evt.type === 'tool' && evt.label) {
+          setTraceLogs((prev) => [
+            ...prev,
+            {
+              id: `log-${Date.now()}-${Math.random()}`,
+              timestamp: nowTimestamp(),
+              type: evt.status === 'error' ? 'warning' : 'info',
+              message: `${evt.status === 'running' ? 'Running' : 'Ran'} (${evt.label})`,
+            },
+          ]);
+        }
+      }
+    );
+
+    let usedAgentId = step.agentId;
+    let failoverFrom: string | undefined;
+
+    // Real 429 / rate-limit failover to next READY agent
+    if (!result.ok && /429|rate.?limit|quota/i.test(result.error || '') && autoRotateAccounts) {
       setAgents((prev) =>
         prev.map((a) =>
-          a.id === 'agy-cli' || a.id === plan[0].agentId
-            ? { ...a, rpdUsed: Math.min(a.rpdLimit, a.rpdUsed + 1), rpmUsed: Math.min(a.rpmLimit, a.rpmUsed + 1) }
-            : a
+          a.id === step.agentId ? { ...a, status: 'COOLDOWN', cooldownSeconds: cooldownWindowSec } : a
+        )
+      );
+      const fallback = agents.find((a) => a.id !== step.agentId && a.enabled && a.status === 'READY');
+      if (fallback) {
+        failoverFrom = step.agentId;
+        usedAgentId = fallback.id;
+        setTraceLogs((prev) => [
+          ...prev,
+          {
+            id: `log-${Date.now()}-failover`,
+            timestamp: nowTimestamp(),
+            type: 'warning',
+            message: `${step.agentId} hit rate limit (${cooldownWindowSec}s cooldown) → failing over to ${fallback.id}`,
+          },
+        ]);
+        const fbAcct = accounts.find((a) => a.providerId === fallback.id && a.apiKey);
+        result = await runRealInferenceStream(
+          {
+            providerId: fallback.id,
+            prompt,
+            userName,
+            apiKey: fbAcct?.apiKey || (fallback.id === 'openai-api' ? openAiKey : undefined),
+            endpointUrl: ollamaUrl,
+            folderPath: activeFolder,
+          },
+          () => {}
+        );
+      }
+    }
+
+    const latencyMs = Math.round(performance.now() - t0);
+    const durationSec = Number((latencyMs / 1000).toFixed(2));
+    const tokensIn = result.tokensIn || 0;
+    const tokensOut = result.tokensOut || 0;
+
+    setTraceLogs((prev) => [
+      ...prev,
+      {
+        id: `log-${Date.now()}-done`,
+        timestamp: nowTimestamp(),
+        type: result.ok ? 'success' : 'error',
+        message: result.ok
+          ? `Completed via ${usedAgentId} (${result.modelUsed || usedAgentId}) in ${durationSec}s`
+          : `Failed: ${result.error}`,
+      },
+    ]);
+
+    const outputCard: StepOutput = {
+      stepId: step.stepId,
+      agentId: usedAgentId,
+      accountLabel: accounts.find((a) => a.providerId === usedAgentId)?.label || 'Local CLI',
+      tags,
+      failoverFrom,
+      tokensIn,
+      tokensOut,
+      cost: '$0.00',
+      latencyMs,
+      output: result.ok ? result.output || '(Empty response)' : `Error: ${result.error}`,
+    };
+    setStepOutputs([outputCard]);
+
+    if (result.ok) {
+      setAgents((prev) =>
+        prev.map((a) =>
+          a.id === usedAgentId ? { ...a, rpdUsed: a.rpdUsed + 1, rpmUsed: a.rpmUsed + 1 } : a
         )
       );
       setTasks((prev) => [
@@ -910,20 +1049,24 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           id: `task-${Date.now()}`,
           title: prompt.slice(0, 48) + (prompt.length > 48 ? '...' : ''),
           prompt,
-          project,
-          agentSummary: 'Multi-Agent',
+          project: activeFolder || project,
+          agentSummary: `${usedAgentId} (${result.modelUsed || usedAgentId})`,
           stepsCount: plan.length,
-          durationSec: 4.24,
-          tokens: 3260,
+          durationSec,
+          tokens: tokensIn + tokensOut,
           status: 'Completed',
           timestamp: 'Just now',
           plan,
         },
         ...prev,
       ]);
-      setIsExecuting(false);
-      showToast('Multi-agent task completed (Free Tier • $0.00)');
-    }, 2350);
+      if (usedAgentId === 'agy-cli') refreshLiveUsage();
+      showToast(`Task completed via ${usedAgentId} (${durationSec}s)`);
+    } else {
+      showToast(`Task failed: ${result.error}`);
+    }
+
+    setIsExecuting(false);
   };
 
   const pinProject = (name: string) => {
@@ -1276,6 +1419,25 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (selectedProviderId === 'agy-cli') {
         refreshLiveUsage();
       }
+    } else if (/oauth session expired|not authenticated|no longer supported|unauthorized|401/i.test(result.error || '')) {
+      setAgents((prev) =>
+        prev.map((a) => (a.id === selectedProviderId ? { ...a, status: 'NEEDS_LOGIN' } : a))
+      );
+      setAccounts((prev) =>
+        prev.map((ac) =>
+          ac.providerId === selectedProviderId ? { ...ac, authStatus: 'Expired' } : ac
+        )
+      );
+      showToast(`${selectedProviderId} needs re-authentication`);
+    } else if (/429|rate.?limit|quota/i.test(result.error || '')) {
+      setAgents((prev) =>
+        prev.map((a) =>
+          a.id === selectedProviderId
+            ? { ...a, status: 'COOLDOWN', cooldownSeconds: cooldownWindowSec }
+            : a
+        )
+      );
+      showToast(`${selectedProviderId} hit rate limit — ${cooldownWindowSec}s cooldown started`);
     }
 
     setChatThreads((prev) =>
@@ -1296,6 +1458,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     () => ({
       userName,
       setUserName,
+      activeFolder,
+      setActiveFolder,
       activeView,
       setActiveView,
       appMode,
@@ -1360,6 +1524,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }),
     [
       userName,
+      activeFolder,
       activeView,
       appMode,
       theme,

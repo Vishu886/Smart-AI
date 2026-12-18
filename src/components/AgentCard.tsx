@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -79,7 +79,28 @@ interface CompactAgentCardProps {
   onToggle: (id: string) => void;
 }
 
+function formatLiveCountdown(iso?: string | null, fallback = ''): string {
+  if (!iso) return fallback;
+  const target = Date.parse(iso);
+  if (Number.isNaN(target)) return fallback;
+  const diffSec = Math.max(0, Math.floor((target - Date.now()) / 1000));
+  const d = Math.floor(diffSec / 86400);
+  const h = Math.floor((diffSec % 86400) / 3600);
+  const m = Math.floor((diffSec % 3600) / 60);
+  const s = diffSec % 60;
+  if (d > 0) return `${d}d ${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+}
+
 export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onToggle }) => {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!agent.fiveHourResetIso && !agent.weeklyResetIso) return;
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [agent.fiveHourResetIso, agent.weeklyResetIso]);
+
   const rpdPct = Math.min(100, Math.round((agent.rpdUsed / Math.max(1, agent.rpdLimit)) * 100));
   const computedLeftPct =
     agent.status === 'DISABLED'
@@ -89,9 +110,15 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
       : Math.max(0, 100 - rpdPct);
 
   const fiveHourLeft = agent.fiveHourLeftPct ?? computedLeftPct;
-  const fiveHourReset = agent.fiveHourResetIn ?? (agent.resetIn !== '—' ? agent.resetIn : '5h window');
+  const fiveHourReset = formatLiveCountdown(
+    agent.fiveHourResetIso,
+    agent.fiveHourResetIn ?? (agent.resetIn !== '—' ? agent.resetIn : '5h window')
+  );
   const weeklyLeft = agent.weeklyLeftPct ?? computedLeftPct;
-  const weeklyReset = agent.weeklyResetIn ?? 'Weekly window';
+  const weeklyReset = formatLiveCountdown(
+    agent.weeklyResetIso,
+    agent.weeklyResetIn ?? 'Weekly window'
+  );
 
   const colorForPct = (pct: number) =>
     agent.status === 'DISABLED'
@@ -140,28 +167,100 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
 
       <p className="text-[12px] text-[var(--color-text-muted)] mb-2.5 truncate">{agent.description}</p>
 
-      {/* Live 5h & Weekly Limits for every agent */}
-      <div className="space-y-1.5 font-mono text-[11px]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--color-text-muted)]">
-            5h Limit Left ({fiveHourReset})
-          </span>
-          <span className={fiveColor.text}>{fiveHourLeft}% left</span>
-        </div>
-        <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-          <div className={`h-full rounded-full transition-all ${fiveColor.bar}`} style={{ width: `${fiveHourLeft}%` }} />
-        </div>
+      {/* Agent-Specific Usage Meters */}
+      {agent.fiveHourLeftPct !== undefined && agent.weeklyLeftPct !== undefined ? (
+        /* Antigravity (agy-cli): Real 5-Hour & Weekly Quota Windows with live seconds */
+        <div className="space-y-1.5 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--color-text-muted)] tabular-nums">
+              5h Limit ({fiveHourReset})
+            </span>
+            <span className={fiveColor.text}>{fiveHourLeft}% left</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div className={`h-full rounded-full transition-all ${fiveColor.bar}`} style={{ width: `${fiveHourLeft}%` }} />
+          </div>
 
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <span className="text-[var(--color-text-muted)]">
-            Weekly Left ({weeklyReset})
-          </span>
-          <span className={weekColor.text}>{weeklyLeft}% left</span>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[var(--color-text-muted)] tabular-nums">
+              Weekly ({weeklyReset})
+            </span>
+            <span className={weekColor.text}>{weeklyLeft}% left</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div className={`h-full rounded-full transition-all ${weekColor.bar}`} style={{ width: `${weeklyLeft}%` }} />
+          </div>
         </div>
-        <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-          <div className={`h-full rounded-full transition-all ${weekColor.bar}`} style={{ width: `${weeklyLeft}%` }} />
+      ) : agent.tier === 'PAID' && agent.spendCap !== undefined ? (
+        /* Paid APIs (openai-api, claude-api): Daily Spend Cap & RPD */
+        <div className="space-y-1.5 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--color-text-muted)]">
+              Spend: ${(agent.spendUsed ?? 0).toFixed(2)} / ${agent.spendCap.toFixed(2)}
+            </span>
+            <span className="text-[#16C784]">
+              ${Math.max(0, agent.spendCap - (agent.spendUsed ?? 0)).toFixed(2)} left
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#8755F5] transition-all"
+              style={{ width: `${Math.min(100, Math.round(((agent.spendUsed ?? 0) / agent.spendCap) * 100))}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[var(--color-text-muted)]">
+              RPD: {agent.rpdUsed.toLocaleString()} / {agent.rpdLimit.toLocaleString()}
+            </span>
+            <span className="text-[var(--color-text-muted)]">{rpdPct}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div className="h-full rounded-full bg-[#438FEA] transition-all" style={{ width: `${rpdPct}%` }} />
+          </div>
         </div>
-      </div>
+      ) : agent.id === 'ollama-local' ? (
+        /* Local Hardware (ollama-local): Unlimited / Local Endpoint */
+        <div className="space-y-1.5 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--color-text-muted)]">Local Endpoint</span>
+            <span className={agent.status === 'READY' ? 'text-[#16C784]' : 'text-[#77849C]'}>
+              {agent.status === 'READY' ? 'Running (Unlimited)' : 'Offline'}
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div
+              className={`h-full rounded-full ${agent.status === 'READY' ? 'bg-[#16C784] w-full' : 'bg-[#77849C] w-0'}`}
+            />
+          </div>
+        </div>
+      ) : (
+        /* Standard CLI / API Rate Limits (claude-cli, gemini-cli, chatgpt-cli): RPM & RPD */
+        <div className="space-y-1.5 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--color-text-muted)]">
+              RPM: {agent.rpmUsed} / {agent.rpmLimit}
+            </span>
+            <span className="text-[var(--color-text-muted)]">
+              {Math.min(100, Math.round((agent.rpmUsed / Math.max(1, agent.rpmLimit)) * 100))}%
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#16C784] transition-all"
+              style={{ width: `${Math.min(100, Math.round((agent.rpmUsed / Math.max(1, agent.rpmLimit)) * 100))}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[var(--color-text-muted)]">
+              RPD: {agent.rpdUsed.toLocaleString()} / {agent.rpdLimit.toLocaleString()}
+            </span>
+            <span className="text-[var(--color-text-muted)]">{rpdPct}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+            <div className="h-full rounded-full bg-[#438FEA] transition-all" style={{ width: `${rpdPct}%` }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

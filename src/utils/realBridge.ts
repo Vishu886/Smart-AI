@@ -15,6 +15,7 @@ export interface DiscoveredPlugin {
 }
 
 export interface LocalEnvScanResult {
+  workspacePath?: string;
   binaries: Record<string, string | null>;
   configs: {
     googleAccount?: string | null;
@@ -53,9 +54,22 @@ export interface LiveUsageResult {
   agy?: {
     fiveHourRemainingPct: number | null;
     fiveHourResetIn: string;
+    fiveHourResetIso?: string | null;
     weeklyRemainingPct: number | null;
     weeklyResetIn: string;
-  };
+    weeklyResetIso?: string | null;
+  } | null;
+  claude?: {
+    plan: string;
+    fiveHourRemainingPct: number;
+    fiveHourResetIn: string;
+    fiveHourResetIso?: string | null;
+    weeklyRemainingPct: number;
+    weeklyResetIn: string;
+    weeklyResetIso?: string | null;
+    fiveHourUsedCount?: number;
+    weeklyUsedCount?: number;
+  } | null;
   error?: string;
 }
 

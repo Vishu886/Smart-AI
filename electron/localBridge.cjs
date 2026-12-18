@@ -148,6 +148,7 @@ async function scanLocalEnv() {
   }
 
   return {
+    workspacePath: process.cwd(),
     binaries: {
       'agy-cli': agyBin,
       'claude-cli': claudeBin,
@@ -318,6 +319,7 @@ async function runAgentPrompt({ agentId, prompt, apiKey, endpointUrl, folderPath
         timeout: 120000,
         cwd,
         shell: needsShell,
+        env: { ...process.env, GEMINI_CLI_TRUST_WORKSPACE: 'true' },
       });
 
       if (!cliRes.ok && !cliRes.stdout) {
@@ -524,13 +526,84 @@ function formatResetDelta(isoStr) {
   return `${hrs}h ${mins}m`;
 }
 
+function getClaudeUsage() {
+  const home = os.homedir();
+  const claudeCfg = readJsonSafe(path.join(home, '.claude.json'));
+  const rawOrg = String(claudeCfg?.oauthAccount?.organizationType || '').toLowerCase();
+  const rawSeat = String(claudeCfg?.oauthAccount?.seatTier || '').toLowerCase();
+  let plan = 'FREE';
+  if (rawOrg.includes('max') || rawSeat.includes('max')) plan = 'MAX';
+  else if (rawOrg.includes('pro') || rawSeat.includes('pro')) plan = 'PRO';
+  else if (rawOrg.includes('team') || rawSeat.includes('team')) plan = 'TEAM';
+  else if (rawOrg.includes('enterprise')) plan = 'ENTERPRISE';
+  else if (claudeCfg?.oauthAccount?.billingType) plan = 'PRO';
+
+  const caps = {
+    MAX: { fiveHour: 225, weekly: 2250 },
+    PRO: { fiveHour: 45, weekly: 450 },
+    TEAM: { fiveHour: 100, weekly: 1000 },
+    ENTERPRISE: { fiveHour: 100, weekly: 1000 },
+    FREE: { fiveHour: 10, weekly: 70 },
+  }[plan] || { fiveHour: 45, weekly: 450 };
+
+  const now = Date.now();
+  const fiveHourCutoff = now - 5 * 3600 * 1000;
+  const weeklyCutoff = now - 7 * 24 * 3600 * 1000;
+  const fiveHourEvents = [];
+  const weeklyEvents = [];
+
+  try {
+    const historyPath = path.join(home, '.claude', 'history.jsonl');
+    if (fs.existsSync(historyPath)) {
+      const raw = fs.readFileSync(historyPath, 'utf8');
+      for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const entry = JSON.parse(line);
+          const ts = typeof entry.timestamp === 'number' ? entry.timestamp : Date.parse(entry.timestamp);
+          if (!Number.isFinite(ts)) continue;
+          if (ts >= weeklyCutoff && ts <= now + 60000) {
+            weeklyEvents.push(ts);
+            if (ts >= fiveHourCutoff) fiveHourEvents.push(ts);
+          }
+        } catch {
+          // ignore malformed line
+        }
+      }
+    }
+  } catch {
+    // ignore read error
+  }
+
+  const fiveHourResetIso =
+    fiveHourEvents.length > 0 ? new Date(Math.min(...fiveHourEvents) + 5 * 3600 * 1000).toISOString() : null;
+  const weeklyResetIso =
+    weeklyEvents.length > 0 ? new Date(Math.min(...weeklyEvents) + 7 * 24 * 3600 * 1000).toISOString() : null;
+
+  const fiveHourRemainingPct = Math.max(0, Math.round(((caps.fiveHour - fiveHourEvents.length) / caps.fiveHour) * 100));
+  const weeklyRemainingPct = Math.max(0, Math.round(((caps.weekly - weeklyEvents.length) / caps.weekly) * 100));
+
+  return {
+    plan,
+    fiveHourRemainingPct,
+    fiveHourResetIn: fiveHourResetIso ? formatResetDelta(fiveHourResetIso) : 'Ready',
+    fiveHourResetIso,
+    weeklyRemainingPct,
+    weeklyResetIn: weeklyResetIso ? formatResetDelta(weeklyResetIso) : '7d window',
+    weeklyResetIso,
+    fiveHourUsedCount: fiveHourEvents.length,
+    weeklyUsedCount: weeklyEvents.length,
+  };
+}
+
 async function getLiveUsage() {
+  const claude = getClaudeUsage();
   const agyBin = await checkBinary('agy');
-  if (!agyBin) return { ok: false, error: 'agy CLI not found' };
+  if (!agyBin) return { ok: true, agy: null, claude };
 
   const res = await execPromise(agyBin, ['usage', '--json'], { timeout: 10000 });
   if (!res.ok || !res.stdout) {
-    return { ok: false, error: res.stderr || 'Failed to read agy usage' };
+    return { ok: true, agy: null, claude, error: res.stderr || 'Failed to read agy usage' };
   }
 
   let fiveHourRemainingPct = null;
@@ -578,9 +651,12 @@ async function getLiveUsage() {
     agy: {
       fiveHourRemainingPct,
       fiveHourResetIn: formatResetDelta(fiveHourResetIso),
+      fiveHourResetIso,
       weeklyRemainingPct,
       weeklyResetIn: formatResetDelta(weeklyResetIso),
+      weeklyResetIso,
     },
+    claude,
   };
 }
 

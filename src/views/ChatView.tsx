@@ -26,6 +26,8 @@ import { classifyPromptTier } from '../core/routingProtocol';
 export const ChatView: React.FC = () => {
   const {
     userName,
+    activeFolder,
+    setActiveFolder,
     agents,
     tasks,
     pinProject,
@@ -40,7 +42,8 @@ export const ChatView: React.FC = () => {
   const activeThread = chatThreads.find((t) => t.id === activeChatId) ?? null;
   const [composerText, setComposerText] = useState('');
   const [folderExpanded, setFolderExpanded] = useState(true);
-  const [folderPath, setFolderPath] = useState(activeThread?.folderPath || '~/Projects/smart-ai');
+  const folderPath = activeFolder;
+  const setFolderPath = setActiveFolder;
   const [routeMode, setRouteMode] = useState('Auto Route (Best Free)');
   const dirInputRef = React.useRef<HTMLInputElement>(null);
 

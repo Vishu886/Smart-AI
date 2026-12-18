@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Copy,
   Eye,
-  FolderGit2,
   GitBranch,
   Play,
   Sparkles,
@@ -12,8 +12,103 @@ import {
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { AutocompleteComposer } from '../components/AutocompleteComposer';
 
+interface DropdownOption {
+  value: string;
+  label: string;
+}
+
+const ComposerDropdown: React.FC<{
+  label: string;
+  ariaLabel: string;
+  value: string;
+  options: DropdownOption[];
+  onChange: (val: string) => void;
+}> = ({ label, ariaLabel, value, options, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const currentLabel = options.find((o) => o.value === value)?.label ?? value;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border text-[12px] transition-colors cursor-pointer ${
+          open ? 'border-[#8755F5]' : 'border-[var(--color-border-hairline)]'
+        }`}
+      >
+        <span className="flex items-center gap-1.5">
+          <span className="text-[var(--color-text-muted)]">{label}:</span>
+          <span className="font-medium text-[var(--color-text-primary)]">{currentLabel}</span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute left-0 bottom-full mb-1.5 min-w-[220px] rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] shadow-2xl py-1.5 z-50"
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-[12px] transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#8755F5]/20 text-[#A36AFF] font-medium'
+                    : 'text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)]'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {active && <Check className="w-3.5 h-3.5 shrink-0 text-[#A36AFF]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const TasksRoutingView: React.FC = () => {
   const {
+    agents,
+    activeFolder,
+    setActiveFolder,
     activeRoutePlan,
     traceLogs,
     stepOutputs,
@@ -23,11 +118,33 @@ export const TasksRoutingView: React.FC = () => {
     showToast,
   } = useOrchestrator();
 
-  const [project, setProject] = useState('Current Workspace');
   const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState('Smart Auto-Distribute');
-  const [target, setTarget] = useState('Auto: Best Free & Quota Available');
+  const [target, setTarget] = useState('Auto: Best Ready CLI');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const dirInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleChooseFolder = async () => {
+    if (window.smartAi?.selectFolder) {
+      const picked = await window.smartAi.selectFolder();
+      if (picked) {
+        setActiveFolder(picked);
+        showToast(`Working folder: ${picked}`);
+        return;
+      }
+    }
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const dirHandle = await window.showDirectoryPicker();
+        setActiveFolder(dirHandle.name);
+        showToast(`Working folder: ${dirHandle.name}`);
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    dirInputRef.current?.click();
+  };
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -39,33 +156,11 @@ export const TasksRoutingView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-tight">Tasks & Routing</h1>
-          <p className="text-[12px] text-[var(--color-text-muted)]">
-            Compose multi-step tasks with @MCPs and /Plugins, preview scored routing, and inspect live failover traces.
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px]">
-          <FolderGit2 className="w-4 h-4 text-[#A36AFF]" />
-          <select
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-            aria-label="Project Context"
-            className="bg-transparent focus:outline-none cursor-pointer"
-          >
-            <option value="agent-orchestrator-rs (Rust)" className="bg-[#111827]">
-              agent-orchestrator-rs (Rust)
-            </option>
-            <option value="Lightshift (Unreal)" className="bg-[#111827]">
-              Lightshift (Unreal)
-            </option>
-            <option value="website-redesign (React)" className="bg-[#111827]">
-              website-redesign (React)
-            </option>
-          </select>
-        </div>
+      <div>
+        <h1 className="text-[20px] font-semibold tracking-tight">Tasks & Routing</h1>
+        <p className="text-[12px] text-[var(--color-text-muted)]">
+          Compose multi-step tasks with @MCPs and /Plugins, preview scored routing, and inspect live failover traces.
+        </p>
       </div>
 
       {/* Task Composer Card */}
@@ -87,76 +182,91 @@ export const TasksRoutingView: React.FC = () => {
         <AutocompleteComposer
           value={prompt}
           onChange={setPrompt}
-          onSubmit={() => assignAndRunTask(prompt, mode, target, project)}
+          onSubmit={() => assignAndRunTask(prompt, mode, target, activeFolder || 'Current Workspace')}
           rows={3}
         />
 
-        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--color-text-muted)]">
-          <span>Context: ~/Projects/agent-orchestrator-rs</span>
-          <span>Ctrl+Enter to run</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="truncate">Context: {activeFolder || 'No folder selected'}</span>
+            <button
+              type="button"
+              onClick={handleChooseFolder}
+              className="text-[#A36AFF] hover:underline cursor-pointer shrink-0"
+            >
+              Change
+            </button>
+            {activeFolder && (
+              <button
+                type="button"
+                onClick={() => setActiveFolder('')}
+                className="hover:text-[#F05868] cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            )}
+            <input
+              ref={dirInputRef}
+              type="file"
+              onChange={(e) => {
+                const files = e.target.files;
+                if (files && files.length > 0) {
+                  const top = (files[0].webkitRelativePath || files[0].name).split('/')[0];
+                  if (top) setActiveFolder(top);
+                }
+              }}
+              className="hidden"
+              {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--color-border-subtle)]">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px]">
-              <span className="text-[var(--color-text-muted)]">Mode:</span>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value)}
-                aria-label="Execution Mode"
-                className="bg-transparent font-medium focus:outline-none cursor-pointer"
-              >
-                <option value="Smart Auto-Distribute" className="bg-[#111827]">
-                  Smart Auto-Distribute
-                </option>
-                <option value="Single Best Agent" className="bg-[#111827]">
-                  Single Best Agent
-                </option>
-                <option value="Parallel Consensus" className="bg-[#111827]">
-                  Parallel Consensus
-                </option>
-              </select>
-            </div>
+            <ComposerDropdown
+              label="Mode"
+              ariaLabel="Execution Mode"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'Smart Auto-Distribute', label: 'Smart Auto-Distribute' },
+                { value: 'Single Best Agent', label: 'Single Best Agent' },
+                { value: 'Parallel Consensus', label: 'Parallel Consensus' },
+              ]}
+            />
 
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px]">
-              <span className="text-[var(--color-text-muted)]">Target:</span>
-              <select
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-                aria-label="Target Agent"
-                className="bg-transparent font-medium focus:outline-none cursor-pointer"
-              >
-                <option value="Auto: Best Free & Quota Available" className="bg-[#111827]">
-                  Auto: Best Free & Quota Available
-                </option>
-                <option value="agy-cli (Local)" className="bg-[#111827]">
-                  agy-cli (Local)
-                </option>
-                <option value="claude-cli (acct-2)" className="bg-[#111827]">
-                  claude-cli (acct-2)
-                </option>
-                <option value="chatgpt-cli (Free)" className="bg-[#111827]">
-                  chatgpt-cli (Free)
-                </option>
-              </select>
-            </div>
+            <ComposerDropdown
+              label="Target"
+              ariaLabel="Target Agent"
+              value={target}
+              onChange={setTarget}
+              options={[
+                { value: 'Auto: Best Ready CLI', label: 'Auto: Best Ready CLI' },
+                ...agents
+                  .filter((a) => a.enabled && a.status === 'READY')
+                  .map((a) => ({
+                    value: a.id,
+                    label: `${a.id} (${a.planLabel || a.tier})`,
+                  })),
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              disabled={!prompt.trim()}
               onClick={() => {
                 previewRouteForPrompt(prompt, target);
-                showToast('Route preview recalculated');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] disabled:opacity-50 border border-[var(--color-border-hairline)] text-[12px] font-medium transition-colors cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               Preview Route
             </button>
             <button
-              disabled={isExecuting}
-              onClick={() => assignAndRunTask(prompt, mode, target, project)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-60 text-white text-[12px] font-medium transition-colors cursor-pointer"
+              disabled={isExecuting || !prompt.trim()}
+              onClick={() => assignAndRunTask(prompt, mode, target, activeFolder || 'Current Workspace')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
               {isExecuting ? 'Orchestrating...' : 'Assign & Run'}
@@ -173,7 +283,9 @@ export const TasksRoutingView: React.FC = () => {
             Route Preview & Smart Distribution
           </h3>
           <span className="font-mono text-[12px] text-[#16C784]">
-            {activeRoutePlan.length} steps planned • Est. $0.00 (Free Tier)
+            {activeRoutePlan.length === 0
+              ? 'No route planned'
+              : `${activeRoutePlan.length} ${activeRoutePlan.length === 1 ? 'step' : 'steps'} planned • CLI / Local ($0.00)`}
           </span>
         </div>
 
@@ -230,7 +342,11 @@ export const TasksRoutingView: React.FC = () => {
             Live Assignment & Failover Trace
           </h3>
           <span className="font-mono text-[11px] text-[#16C784]">
-            {isExecuting ? 'Streaming live events...' : 'Completed in 4.82s'}
+            {isExecuting
+              ? 'Streaming live events...'
+              : stepOutputs.length > 0
+              ? `Completed in ${(stepOutputs[0].latencyMs / 1000).toFixed(2)}s`
+              : 'Idle'}
           </span>
         </div>
 

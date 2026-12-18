@@ -57,6 +57,19 @@
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  html:not(.light) select {
+    color-scheme: dark;
+  }
+
+  html:not(.light) select option {
+    background-color: #151F32;
+    color: #F8FAFC;
+  }
+
+  html.light select {
+    color-scheme: light;
+  }
 }
 
 /* Custom subtle scrollbars */

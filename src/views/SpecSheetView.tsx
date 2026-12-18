@@ -1,31 +1,68 @@
 import React, { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { FullAgentStateCard, StatusBadge, TierBadge } from '../components/AgentCard';
+import { AutocompleteComposer } from '../components/AutocompleteComposer';
 import { useOrchestrator } from '../context/OrchestratorContext';
+import {
+  COLOR_TOKEN_DEFS,
+  DEFAULT_TYPOGRAPHY,
+  FONT_FAMILY_OPTIONS,
+  applyCustomColors,
+  applyCustomTypography,
+  loadCustomColors,
+  loadCustomTypography,
+  resetCustomTheme,
+} from '../utils/customTheme';
 
 export const SpecSheetView: React.FC = () => {
-  const { agents, accounts, signInAgent, toggleTheme } = useOrchestrator();
-  const [selectedAcct, setSelectedAcct] = useState(accounts[0]?.id ?? '');
+  const {
+    agents,
+    accounts,
+    mcps,
+    plugins,
+    signInAgent,
+    toggleTheme,
+    showToast,
+  } = useOrchestrator();
+  const [selectedAcctByAgent, setSelectedAcctByAgent] = useState<Record<string, string>>({});
+  const [selectedMcp, setSelectedMcp] = useState<string>('');
+  const [selectedPlugin, setSelectedPlugin] = useState<string>('');
+  const [sandboxPrompt, setSandboxPrompt] = useState<string>('');
+  const [customColors, setCustomColors] = useState<Record<string, string>>(() => loadCustomColors());
+  const [typography, setTypography] = useState(() => loadCustomTypography());
 
-  const agyAgent = agents.find((a) => a.id === 'agy-cli');
-  const agyLeftPct = agyAgent
-    ? Math.max(0, Math.round(((agyAgent.rpdLimit - agyAgent.rpdUsed) / agyAgent.rpdLimit) * 100))
-    : 100;
-  const agyMeta = agyAgent
-    ? `${agyLeftPct}% left • ${agyAgent.rpdUsed}/${agyAgent.rpdLimit} RPD • ${agyAgent.resetIn}`
-    : '100% left';
+  const getMissingReason = (ag: (typeof agents)[number]) => {
+    if (ag.status === 'MISSING_CLI') {
+      const bin = ag.id === 'chatgpt-cli' ? 'codex' : ag.id.replace('-cli', '');
+      return `Missing \`${bin}\` binary in PATH`;
+    }
+    if (ag.status === 'NEEDS_LOGIN') {
+      return ag.tier === 'PAID' ? 'Missing API key (add in Accounts)' : 'Sign-in required (Accounts)';
+    }
+    if (ag.status === 'DISABLED') {
+      return ag.id === 'ollama-local' ? 'Ollama not running on localhost:11434' : 'Disabled by user';
+    }
+    return null;
+  };
 
-  const colorTokens = [
-    { name: 'Canvas', hex: '#080D19', swatch: 'bg-[#080D19]' },
-    { name: 'Sidebar', hex: '#111827', swatch: 'bg-[#111827]' },
-    { name: 'Card', hex: '#151F32', swatch: 'bg-[#151F32]' },
-    { name: 'Elevated', hex: '#19243A', swatch: 'bg-[#19243A]' },
-    { name: 'Primary', hex: '#8755F5', swatch: 'bg-[#8755F5]' },
-    { name: 'Violet', hex: '#A36AFF', swatch: 'bg-[#A36AFF]' },
-    { name: 'Ready', hex: '#16C784', swatch: 'bg-[#16C784]' },
-    { name: 'Cooldown', hex: '#F4B740', swatch: 'bg-[#F4B740]' },
-    { name: 'Limit', hex: '#F05868', swatch: 'bg-[#F05868]' },
-    { name: 'Input', hex: '#282C45', swatch: 'bg-[#282C45]' },
-  ];
+  const handleColorChange = (cssVar: string, hex: string) => {
+    const next = { ...customColors, [cssVar]: hex };
+    setCustomColors(next);
+    applyCustomColors(next);
+  };
+
+  const handleTypographyChange = (patch: Partial<typeof typography>) => {
+    const next = { ...typography, ...patch };
+    setTypography(next);
+    applyCustomTypography(next);
+  };
+
+  const handleResetTheme = () => {
+    resetCustomTheme();
+    setCustomColors({});
+    setTypography(DEFAULT_TYPOGRAPHY);
+    showToast('Reset UI colors & typography to defaults');
+  };
 
   return (
     <div className="space-y-6">
@@ -52,199 +89,318 @@ export const SpecSheetView: React.FC = () => {
         </div>
       </div>
 
-      {/* 01 Dashboard Card Specification */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold">01 • Dashboard Card Specification</h2>
-          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-            299px compact fleet cards • RPM / RPD meters
-          </span>
+      {/* 01 Tier Meaning & Live Fleet Summary */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold">01 • Tier Meaning & Live Agent Status</h2>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <TierBadge tier="LOCAL" /> On-device (free)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <TierBadge tier="FREE" /> CLI / Subscription (no API bill)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <TierBadge tier="PAID" /> API Key (billed per token)
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold">ollama-local</span>
-                <TierBadge tier="LOCAL" />
-              </div>
-              <StatusBadge status="READY" />
-            </div>
-            <div className="flex justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
-              <span>RPM 12/60</span>
-              <span>RPD 182/200</span>
-            </div>
-            <div className="h-1.5 rounded-full bg-[var(--color-input)]">
-              <div className="h-full rounded-full bg-[#16C784] w-[82%]" />
-            </div>
-          </div>
+          {agents.slice(0, 3).map((ag) => {
+            const missing = getMissingReason(ag);
+            const leftPct =
+              ag.fiveHourLeftPct ??
+              Math.max(0, Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100));
+            return (
+              <div
+                key={ag.id}
+                className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold truncate">{ag.name}</span>
+                    <TierBadge tier={ag.tier} label={ag.planLabel} />
+                  </div>
+                  <StatusBadge status={ag.status} cooldownSeconds={ag.cooldownSeconds} compact />
+                </div>
 
-          <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold">claude-cli</span>
-                <TierBadge tier="FREE" />
+                {missing ? (
+                  <div className="font-mono text-[11px] text-[#F4B740]">{missing}</div>
+                ) : (
+                  <>
+                    <div className="flex justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
+                      <span>{ag.fiveHourLeftPct !== undefined ? `5h: ${leftPct}% left` : `RPM ${ag.rpmUsed}/${ag.rpmLimit}`}</span>
+                      <span>{ag.weeklyLeftPct !== undefined ? `Weekly: ${ag.weeklyLeftPct}% left` : `RPD ${ag.rpdUsed}/${ag.rpdLimit}`}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
+                      <div className="h-full rounded-full bg-[#16C784]" style={{ width: `${leftPct}%` }} />
+                    </div>
+                  </>
+                )}
               </div>
-              <StatusBadge status="COOLDOWN" cooldownSeconds={18} />
-            </div>
-            <div className="flex justify-between font-mono text-[11px] text-[#F4B740]">
-              <span>RPM 10/10</span>
-              <span className="text-[var(--color-text-muted)]">RPD 63/150</span>
-            </div>
-            <div className="h-1.5 rounded-full bg-[var(--color-input)]">
-              <div className="h-full rounded-full bg-[#F4B740] w-[42%]" />
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold">claude-api</span>
-                <TierBadge tier="PAID" />
-              </div>
-              <StatusBadge status="LIMIT" compact />
-            </div>
-            <div className="flex justify-between font-mono text-[11px] text-[#F05868]">
-              <span>$0.00 left</span>
-              <span className="text-[var(--color-text-muted)]">Resets 00:00</span>
-            </div>
-            <div className="h-1.5 rounded-full bg-[var(--color-input)]">
-              <div className="h-full rounded-full bg-[#F05868] w-[14%]" />
-            </div>
-          </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* 02 Agent Card States (6/6) */}
+      {/* 02 Live Agent Card States */}
       <section className="space-y-2.5">
-        <h2 className="text-[14px] font-semibold">02 • Agent Card States (6/6)</h2>
+        <h2 className="text-[14px] font-semibold">02 • Live Agent Card States ({agents.length}/{agents.length})</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          <FullAgentStateCard
-            name="agy-cli"
-            status={agyAgent?.status ?? 'READY'}
-            accounts={accounts.filter((a) => a.providerId === 'agy-cli')}
-            selectedAccountId={selectedAcct}
-            onSelectAccount={setSelectedAcct}
-            progressPct={agyLeftPct}
-            metaText={agyMeta}
-          />
-          <FullAgentStateCard
-            name="claude-cli"
-            status="COOLDOWN"
-            cooldownSeconds={18}
-            progressPct={42}
-            metaText="42% left • 2/10 RPM • Auto-unblocks"
-          />
-          <FullAgentStateCard
-            name="claude-api"
-            status="LIMIT"
-            progressPct={12}
-            metaText="$0.00 left of $2.00/day • Resets 00:00"
-          />
-          <FullAgentStateCard
-            name="chatgpt-cli"
-            status="NEEDS_LOGIN"
-            onSignIn={() => signInAgent('chatgpt-cli')}
-            metaText=""
-          />
-          <FullAgentStateCard
-            name="codex-cli"
-            status="MISSING_CLI"
-            missingBinary="codex"
-            metaText=""
-          />
-          <FullAgentStateCard
-            name="ollama-local"
-            status="DISABLED"
-            metaText="Excluded from auto-routing"
-          />
+          {agents.map((ag) => {
+            const agAccounts = accounts.filter((a) => a.providerId === ag.id);
+            const selectedId = selectedAcctByAgent[ag.id] ?? agAccounts[0]?.id;
+            const missing = getMissingReason(ag);
+            const leftPct =
+              ag.fiveHourLeftPct ??
+              Math.max(0, Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100));
+            const metaText =
+              missing ??
+              (ag.status === 'COOLDOWN'
+                ? `Cooldown: ${ag.cooldownSeconds ?? 0}s remaining`
+                : ag.tier === 'PAID' && ag.spendCap !== undefined
+                ? `$${Math.max(0, ag.spendCap - (ag.spendUsed ?? 0)).toFixed(2)} left of $${ag.spendCap.toFixed(2)}/day`
+                : ag.fiveHourLeftPct !== undefined
+                ? `${leftPct}% left • ${ag.fiveHourResetIn ?? 'Ready'}`
+                : `${leftPct}% left • ${ag.rpdUsed}/${ag.rpdLimit} RPD`);
+
+            return (
+              <FullAgentStateCard
+                key={ag.id}
+                name={ag.name}
+                status={ag.status}
+                cooldownSeconds={ag.cooldownSeconds}
+                accounts={agAccounts}
+                selectedAccountId={selectedId}
+                onSelectAccount={(id) => setSelectedAcctByAgent((prev) => ({ ...prev, [ag.id]: id }))}
+                onSignIn={() => signInAgent(ag.id)}
+                missingBinary={ag.id === 'chatgpt-cli' ? 'codex' : ag.id.replace('-cli', '')}
+                progressPct={leftPct}
+                metaText={metaText}
+              />
+            );
+          })}
         </div>
       </section>
 
       {/* 03 Composer @MCP & /Plugin Autocomplete Popovers */}
-      <section className="space-y-2.5">
-        <h2 className="text-[14px] font-semibold">03 • Composer @MCP & /Plugin Autocomplete Popovers</h2>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold">03 • Composer @MCP & /Plugin Autocomplete Popovers</h2>
+          <span className="text-[11px] text-[var(--color-text-muted)]">
+            Click any item below to insert it, or type <code className="text-[#A36AFF]">@</code> /{' '}
+            <code className="text-[#A36AFF]">/</code> in the live test box
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-xl bg-[#111827] border border-[var(--color-border-hairline)] overflow-hidden">
             <div className="px-3.5 py-2 border-b border-[#1E293B] flex justify-between text-[11px] text-[#AAB5C9]">
               <span className="font-semibold">MCP SERVERS & FILES (@)</span>
-              <span className="font-mono">Tab to insert</span>
+              <span className="font-mono">Click or Tab to insert</span>
             </div>
             <div className="p-2 space-y-1 font-mono text-[12px]">
-              <div className="flex justify-between px-3 py-1.5 rounded-lg bg-[#231B42] border border-[#8755F5]/60 text-[#A36AFF]">
-                <span>@filesystem</span>
-                <span className="text-[#AAB5C9] text-[11px]">stdio • ~/Projects/website-redesign</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>@github</span>
-                <span className="text-[#77849C] text-[11px]">http • Issues & PRs</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>@postgres</span>
-                <span className="text-[#77849C] text-[11px]">stdio • Local DB</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>@agy-mcp</span>
-                <span className="text-[#77849C] text-[11px]">agy • Discovered</span>
-              </div>
+              {(mcps.length > 0
+                ? mcps.slice(0, 6).map((m) => ({
+                    handle: m.trigger.startsWith('@') ? m.trigger : `@${m.trigger}`,
+                    meta: `${m.transport} • ${m.source}`,
+                  }))
+                : [{ handle: '@filesystem', meta: 'stdio • Local workspace' }]
+              ).map((item, idx) => {
+                const active = (selectedMcp || (idx === 0 ? item.handle : '')) === item.handle;
+                return (
+                  <button
+                    key={item.handle}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMcp(item.handle);
+                      setSandboxPrompt((prev) => `${prev ? prev.trimEnd() + ' ' : ''}${item.handle} `);
+                      navigator.clipboard?.writeText(item.handle).catch(() => {});
+                      showToast(`Inserted ${item.handle}`);
+                    }}
+                    className={`w-full flex justify-between px-3 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#231B42] border border-[#8755F5]/60 text-[#A36AFF]'
+                        : 'text-[#E2E8F0] hover:bg-[#19243A] border border-transparent'
+                    }`}
+                  >
+                    <span>{item.handle}</span>
+                    <span className="text-[#AAB5C9] text-[11px] truncate ml-2">{item.meta}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="rounded-xl bg-[#111827] border border-[var(--color-border-hairline)] overflow-hidden">
             <div className="px-3.5 py-2 border-b border-[#1E293B] flex justify-between text-[11px] text-[#AAB5C9]">
               <span className="font-semibold">PLUGINS & WORKFLOWS (/)</span>
-              <span className="font-mono">Enter to attach</span>
+              <span className="font-mono">Click or Enter to attach</span>
             </div>
             <div className="p-2 space-y-1 font-mono text-[12px]">
-              <div className="flex justify-between px-3 py-1.5 rounded-lg bg-[#231B42] border border-[#8755F5]/60 text-[#A36AFF]">
-                <span>/security-audit</span>
-                <span className="text-[#AAB5C9] text-[11px]">Post-Response Hook</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>/refactor</span>
-                <span className="text-[#77849C] text-[11px]">agy • AST Refactor</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>/docs-sync</span>
-                <span className="text-[#77849C] text-[11px]">System Addon</span>
-              </div>
-              <div className="flex justify-between px-3 py-1.5 text-[#E2E8F0]">
-                <span>/pre-prompt-lint</span>
-                <span className="text-[#77849C] text-[11px]">cargo clippy</span>
-              </div>
+              {(plugins.length > 0
+                ? plugins.slice(0, 6).map((p) => ({
+                    handle: p.trigger.startsWith('/') ? p.trigger : `/${p.trigger}`,
+                    meta: `${p.hookType} • ${p.source}`,
+                  }))
+                : [{ handle: '/security-audit', meta: 'Post-Response Hook' }]
+              ).map((item, idx) => {
+                const active = (selectedPlugin || (idx === 0 ? item.handle : '')) === item.handle;
+                return (
+                  <button
+                    key={item.handle}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlugin(item.handle);
+                      setSandboxPrompt((prev) => `${prev ? prev.trimEnd() + ' ' : ''}${item.handle} `);
+                      navigator.clipboard?.writeText(item.handle).catch(() => {});
+                      showToast(`Attached ${item.handle}`);
+                    }}
+                    className={`w-full flex justify-between px-3 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#231B42] border border-[#8755F5]/60 text-[#A36AFF]'
+                        : 'text-[#E2E8F0] hover:bg-[#19243A] border border-transparent'
+                    }`}
+                  >
+                    <span>{item.handle}</span>
+                    <span className="text-[#AAB5C9] text-[11px] truncate ml-2">{item.meta}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </div>
+
+        <div className="p-3 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2">
+          <div className="flex items-center justify-between text-[11px] text-[var(--color-text-muted)]">
+            <span>Interactive Autocomplete Test Box</span>
+            {sandboxPrompt && (
+              <button
+                type="button"
+                onClick={() => setSandboxPrompt('')}
+                className="text-[#A36AFF] hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <AutocompleteComposer
+            value={sandboxPrompt}
+            onChange={setSandboxPrompt}
+            onSubmit={() => {
+              if (!sandboxPrompt.trim()) return;
+              navigator.clipboard?.writeText(sandboxPrompt.trim()).catch(() => {});
+              showToast('Copied composed prompt with @MCP / /Plugin tokens');
+            }}
+            rows={2}
+            placeholder="Type @ for MCPs or / for Plugins, or click items above..."
+          />
         </div>
       </section>
 
-      {/* 04 Surface & Semantic Color Tokens */}
-      <section className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <h3 className="text-[14px] font-semibold mb-3">04 • Surface & Semantic Color Tokens</h3>
-          <div className="grid grid-cols-2 gap-2.5 font-mono text-[12px]">
-            {colorTokens.map((t) => (
-              <div key={t.name} className="flex items-center gap-2.5">
-                <span className={`w-4 h-4 rounded-full border border-white/20 ${t.swatch}`} />
-                <span>
-                  {t.name} {t.hex}
-                </span>
-              </div>
-            ))}
+      {/* 04 Custom UI Colors & Typography */}
+      <section className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[14px] font-semibold">04 • Custom UI Colors & Typography</h3>
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              Click any color swatch or change font/size below to customize the live app UI.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={handleResetTheme}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Reset Defaults
+          </button>
         </div>
 
-        <div className="space-y-1.5">
-          <h3 className="text-[14px] font-semibold mb-3">Typography & Radius Tokens</h3>
-          <div className="text-[16px] font-semibold">App Title — Inter 16px SemiBold</div>
-          <div className="text-[14px] font-semibold">Section Header — Inter 14px SemiBold</div>
-          <div className="text-[13px] text-[var(--color-text-muted)]">
-            Body / Inputs — Inter 13px Regular (#AAB5C9)
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <div className="text-[12px] font-semibold text-[var(--color-text-muted)] mb-2.5">
+              UI Color Palette
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 font-mono text-[12px]">
+              {COLOR_TOKEN_DEFS.map((t) => {
+                const activeHex = customColors[t.cssVar] || t.defaultHex;
+                return (
+                  <label
+                    key={t.cssVar}
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] hover:border-[#8755F5]/60 transition-colors cursor-pointer"
+                  >
+                    <input
+                      type="color"
+                      value={activeHex}
+                      onChange={(e) => handleColorChange(t.cssVar, e.target.value)}
+                      aria-label={`${t.name} color`}
+                      className="w-5 h-5 rounded-full border-0 bg-transparent p-0 cursor-pointer shrink-0"
+                    />
+                    <span className="truncate">
+                      {t.name} <span className="text-[var(--color-text-muted)]">{activeHex.toUpperCase()}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
-          <div className="font-mono text-[12px] text-[#A36AFF]">
-            Metrics / Logs — JetBrains Mono 12px (tabular-nums)
-          </div>
-          <div className="text-[12px] text-[var(--color-text-muted)]">
-            Radius: 12px cards • 8px buttons/inputs • 9999px pills
+
+          <div className="space-y-3">
+            <div className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+              UI Font & Text Size
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] text-[var(--color-text-muted)]">Font Family</label>
+                <select
+                  value={typography.fontFamily}
+                  onChange={(e) => handleTypographyChange({ fontFamily: e.target.value })}
+                  aria-label="UI Font Family"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] focus:outline-none focus:border-[#8755F5] cursor-pointer"
+                >
+                  {FONT_FAMILY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-[var(--color-text-muted)]">
+                  Base Text Size ({typography.fontSizePx}px)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[12, 13, 14, 15].map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => handleTypographyChange({ fontSizePx: sz })}
+                      className={`flex-1 py-2 rounded-lg border text-[12px] font-mono transition-colors cursor-pointer ${
+                        typography.fontSizePx === sz
+                          ? 'bg-[#8755F5] border-[#8755F5] text-white font-semibold'
+                          : 'bg-[var(--color-elevated)] border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] space-y-1">
+              <div className="text-[15px] font-semibold">App Title Preview — {typography.fontFamily}</div>
+              <div className="text-[var(--color-text-muted)]">
+                Body text preview at {typography.fontSizePx}px • Radius: 12px cards • 8px buttons
+              </div>
+              <div className="font-mono text-[12px] text-[var(--color-primary-secondary)]">
+                Metrics / Logs — JetBrains Mono 12px (tabular-nums)
+              </div>
+            </div>
           </div>
         </div>
       </section>

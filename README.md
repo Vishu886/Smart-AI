@@ -13,16 +13,16 @@ Smart AI is a unified control center for orchestrating multiple local AI CLI too
 ## Screenshots
 
 ### 1. Dashboard
-![Dashboard](reference/Screenshot%202026-12-18%20131417.png)
+![Dashboard](reference/dashboard-v1.4.0.png)
 
 ### 2. Tasks & Routing (Smart Auto-Distribute & 429 Failover Trace)
-![Tasks & Routing](reference/Screenshot%202026-12-18%20131332.png)
+![Tasks & Routing](reference/tasks-routing-v1.4.0.png)
 
 ### 3. Accounts & One-Click Login
 ![Accounts & Login](reference/Screenshot%202026-12-18%20131343.png)
 
-### 4. Plugins & `/slash-command` Hooks
-![Plugins](reference/Screenshot%202026-12-18%20131350.png)
+### 4. Plugins, Marketplace & `/slash-command` Hooks
+![Plugins](reference/plugins-v1.4.0.png)
 
 ### 5. MCP Servers (`@mention` Context)
 ![MCP Servers](reference/Screenshot%202026-12-18%20131358.png)
@@ -30,8 +30,8 @@ Smart AI is a unified control center for orchestrating multiple local AI CLI too
 ### 6. Chat & Active Conversation
 ![Chat & Fleet](reference/Screenshot%202026-12-18%20131445.png)
 
-### 7. Component Spec Sheet & Design Tokens
-![Component Spec Sheet](reference/Screenshot%202026-12-18%20131409.png)
+### 7. Component Spec Sheet, Live States & Custom UI Theme
+![Component Spec Sheet](reference/spec-tokens-v1.4.0.png)
 
 ---
 

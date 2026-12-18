@@ -64,8 +64,10 @@ export interface AIAgent {
   resetIn: string;
   fiveHourLeftPct?: number;
   fiveHourResetIn?: string;
+  fiveHourResetIso?: string | null;
   weeklyLeftPct?: number;
   weeklyResetIn?: string;
+  weeklyResetIso?: string | null;
   missingBinary?: string;
   activeAccountId?: string;
   accountsCount: number;
