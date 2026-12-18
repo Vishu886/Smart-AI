@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.png" alt="Smart AI Logo" width="96" height="96" />
+</p>
+
 # Smart AI — AI Agent Orchestrator
 
 **Route • Run • Orchestrate • Monitor**
@@ -48,6 +52,12 @@ Open `http://localhost:5173/` in your browser.
 ### Production Build
 ```bash
 npm run build
+```
+
+### Windows Desktop Executable (`.exe`)
+Download the portable executable directly from [`release/Smart-AI-1.0.0.exe`](release/Smart-AI-1.0.0.exe), or build it locally:
+```bash
+npm run dist:win
 ```
 
 ---

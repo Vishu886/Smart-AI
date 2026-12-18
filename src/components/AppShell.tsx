@@ -79,12 +79,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <div className="px-4 h-12 flex items-center justify-between gap-3">
           {/* Left Brand */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#8755F5] to-[#438FEA] flex items-center justify-center shadow-sm shrink-0">
-              <Bot className="w-4 h-4 text-white" />
-            </div>
+            <img
+              src="./logo.png"
+              alt="Smart AI Logo"
+              className="w-8 h-8 rounded-lg object-cover shadow-sm shrink-0 border border-[#8755F5]/40"
+            />
             <div className="leading-tight truncate">
               <div className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
-                <span>AI Agent Orchestrator</span>
+                <span>Smart AI</span>
+                <span className="text-[11px] font-normal text-[var(--color-text-muted)] hidden sm:inline">
+                  • AI Agent Orchestrator
+                </span>
                 {appMode === 'DEMO' && (
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30">
                     DEMO OFFLINE
