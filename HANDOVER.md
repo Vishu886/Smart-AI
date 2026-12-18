@@ -6,9 +6,9 @@ This document summarizes everything built so far in **Smart AI** (`d:\Ai app\Age
 
 ## 1. Repository & Version Info
 - **Product Name:** Smart AI — AI Agent Orchestrator (*Route • Run • Orchestrate • Monitor*)
-- **Package Name & Version:** `smart-ai` @ `1.3.0` (`package.json`)
+- **Package Name & Version:** `smart-ai` @ `1.4.0` (`package.json`)
 - **GitHub Repository:** `https://github.com/Vishu886/Smart-AI` (branch: `main`)
-- **Latest Pushed Commit:** `e7369ca` (`Add Smart AI logo, Electron desktop build, and Windows .exe`)
+- **Latest Pushed Release:** `v1.4.0` (`https://github.com/Vishu886/Smart-AI/releases/tag/v1.4.0`, commit `749883e`)
 - **Standing User Rule:** Every time application changes are made and pushed to GitHub, **bump the version** in `package.json` (and update the corresponding `Smart-AI-<version>.exe` artifact and `README.md` references when rebuilding).
 
 ---
@@ -18,7 +18,7 @@ This document summarizes everything built so far in **Smart AI** (`d:\Ai app\Age
 - **Desktop Wrapper:** Electron 35 + `electron-builder` 25 (`win` `portable` x64 target)
   - **Why Electron instead of Tauri:** `cargo` and `rustc` are installed on the host, but MSVC `link.exe` (Visual Studio Build Tools) is missing, so `cargo tauri build` fails at link time. `src-tauri/` was removed and replaced with `electron/main.cjs` + `electron/preload.cjs`.
   - **Windows Build Note:** `package.json` sets `"signAndEditExecutable": false` under `build.win` so `electron-builder` skips extracting `winCodeSign` (which fails on Windows without Admin/Developer Mode due to macOS `.dylib` symlinks).
-  - **Built Executable:** `release/Smart-AI-1.3.0.exe`. Rebuild with `npm run dist:win` after bumping version.
+  - **Built Executable:** `release/Smart-AI-1.4.0.exe`. Rebuild with `npm run dist:win` after bumping version.
 
 ---
 
@@ -56,10 +56,12 @@ d:\Ai app\Agent\
 │   ├── context/
 │   │   └── OrchestratorContext.tsx # Global state, editable userName, clean chat/pins, real account linking
 │   ├── data/
+│   │   ├── marketplacePlugins.ts  # 30 curated community & official /slash-command marketplace plugins
 │   │   └── mockData.ts            # Initial 7 agents, accounts, MCPs, plugins, tasks (empty initial chats & pins)
 │   ├── types/
 │   │   └── orchestrator.ts        # TypeScript interfaces for all domain models
 │   ├── utils/
+│   │   ├── customTheme.ts         # Live UI color palette & typography customizer (localStorage persisted)
 │   │   └── realBridge.ts          # Electron IPC + browser fetch fallback for real API/Ollama/OAuth/CLI checks
 │   ├── views/
 │   │   ├── AccountsView.tsx       # Real CLI sync, Browser OAuth launch, live OpenAI key verify & Ollama endpoint test
@@ -68,9 +70,9 @@ d:\Ai app\Agent\
 │   │   ├── HistorySettingsView.tsx # Execution History & Settings/Policy views
 │   │   ├── McpServersView.tsx     # Register MCP form + Orchestrator & Discovered MCPs
 │   │   ├── PlannerView.tsx        # Token & Task Planner (TokenEstimator + TaskPrioritizer + AgentLoopView)
-│   │   ├── PluginsView.tsx        # New Custom Plugin form + Orchestrator & Discovered Plugins
-│   │   ├── SpecSheetView.tsx      # Component Spec Sheet (6/6 states, popovers, W3C tokens)
-│   │   └── TasksRoutingView.tsx   # Task Composer, Route Preview table, Live Trace, Step Outputs
+│   │   ├── PluginsView.tsx        # New Custom Plugin form, Orchestrator & Discovered Plugins, 30-plugin Marketplace
+│   │   ├── SpecSheetView.tsx      # Live Agent States (01-02), Interactive @MCP//Plugin Popovers (03), Custom UI Theme (04)
+│   │   └── TasksRoutingView.tsx   # Task Composer (Context Change/Clear, custom Mode/Target dropdowns), Route Preview, Live Trace
 │   ├── App.tsx                    # View router inside OrchestratorProvider & AppShell
 │   ├── index.css                  # W3C design tokens (dark/light CSS vars), Inter & JetBrains Mono
 │   └── main.tsx                   # React entry point
@@ -100,7 +102,15 @@ d:\Ai app\Agent\
   - `runAgentPromptStream()` uses `spawn` with `agy -p <prompt> --output-format stream-json` to stream live thoughts (`○ Thought for Xs`), tool calls (`● Running (...)` / `● Ran (...)`), partial text deltas, and live step progress (`X/5 steps • Working...`) directly into **Chat & Fleet**.
   - `syncLocalEnvironment()` automatically detects installed CLIs (`agy`, `claude`, `codex`, `gemini`, `ollama`), reads active `~/.gemini/google_accounts.json` and `~/.claude.json` sessions, discovers local MCPs/plugins, and marks ready CLIs as `READY` without requiring manual key re-entry.
   - `AccountsView` shows real plan tiers (`PRO` from `~/.claude.json`, `PERSONAL` from `~/.gemini/settings.json`), live 5h/weekly quotas (`agy usage --json`), and supports `forceNew` multi-account login, **Verify** (OpenAI API key), **Test Local Endpoint** (Ollama), and **Add Another Account** / **Connect Provider** with **API / Auth Key** validation.
-  - `DashboardView` **Managed AI Agents** cards display live **5h Limit Left** and **Weekly Left** progress bars for every agent.
+  - `DashboardView` **Managed AI Agents** cards display each agent's real native usage system:
+    - `agy-cli`: Live `5h Limit` & `Weekly` percentages with live ticking seconds (`Xh XXm XXs`, `Xd Xh XXm XXs`) from `agy usage --json`.
+    - `claude-cli`: Live `5h Limit` & `Weekly` rolling window percentages + ticking countdowns computed from `~/.claude.json` & `~/.claude/history.jsonl`.
+    - `chatgpt-cli`, `gemini-cli`: `RPM` & `RPD` rate limit meters.
+    - `openai-api`, `claude-api`: Daily `Spend` (`$X.XX / $2.00`) & `RPD` meters.
+    - `ollama-local`: `Local Endpoint` status (`Running (Unlimited)` or `Offline`).
+  - `PluginsView` includes a **30-plugin Marketplace** (`src/data/marketplacePlugins.ts`) with search & 7 category filters, 1-click install, and refined **Discovered Local CLI Plugins** cards with enable/disable toggles.
+  - `SpecSheetView` displays **Tier Meaning & Live Agent Status** (01-02, no fake cooldown timers), interactive **@MCP & /Plugin** test box (03), and live **Custom UI Colors & Typography** editor (04, persisted via `src/utils/customTheme.ts`).
+  - `TasksRoutingView` uses custom themed `ComposerDropdown` controls for `Mode:` and `Target:`, real `activeFolder` context (`Change` / `Clear`), and executes real prompts via `runRealInference` in `LIVE` mode.
   - `AppShell` displays a **90% Quota Threshold Reached** banner when any active agent has ≤10% quota remaining, with 1-click **Generate HANDOVER.md & Copy Prompt** (`/api/local/save-handover` / Electron IPC).
   - `src/utils/realBridge.ts` (`runRealInference`) executes real prompts directly in both Browser and Electron against Gemini (`gemini-2.5-flash`), OpenAI (`gpt-4o-mini`), Anthropic (`claude-3-5-haiku-latest`), Ollama (`llama3.2`), or local CLI binaries in Electron. When no valid key is linked, `ChatView` clearly reports `Missing live credentials` instead of returning canned mock replies.
   - `ChatView` **Choose folder** opens Electron's native directory dialog when in the `.exe`, or `window.showDirectoryPicker()` / `<input webkitdirectory>` in the browser.
