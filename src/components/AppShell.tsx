@@ -1,0 +1,306 @@
+import React from 'react';
+import {
+  Bell,
+  Bot,
+  ChevronDown,
+  Clock,
+  Crown,
+  GitBranch,
+  History,
+  LayoutDashboard,
+  MessageSquare,
+  Minus,
+  Plug,
+  RotateCcw,
+  Save,
+  Search,
+  Server,
+  Settings,
+  Sliders,
+  Square,
+  Sun,
+  Moon,
+  UserCheck,
+  X,
+  Layers,
+} from 'lucide-react';
+import { useOrchestrator } from '../context/OrchestratorContext';
+import { NavView, RoutingPolicy } from '../types/orchestrator';
+
+interface AppShellProps {
+  children: React.ReactNode;
+}
+
+const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'tasks', label: 'Tasks & Routing', icon: GitBranch },
+  { id: 'accounts', label: 'Agents & Accounts', icon: UserCheck },
+  { id: 'plugins', label: 'Plugins', icon: Plug },
+  { id: 'mcps', label: 'MCPs', icon: Server },
+  { id: 'chat', label: 'Chat & Fleet', icon: MessageSquare },
+  { id: 'history', label: 'History', icon: History },
+  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'spec', label: 'Spec & Tokens', icon: Layers },
+];
+
+const POLICIES: RoutingPolicy[] = [
+  'Free-First + Paid Fallback',
+  'Strict Free / Local Only',
+  'Lowest Latency',
+  'Round-Robin Quota Balance',
+];
+
+export const AppShell: React.FC<AppShellProps> = ({ children }) => {
+  const {
+    activeView,
+    setActiveView,
+    appMode,
+    setAppMode,
+    theme,
+    toggleTheme,
+    routingPolicy,
+    setRoutingPolicy,
+    agents,
+    resetQuotas,
+    showToast,
+    toast,
+  } = useOrchestrator();
+
+  const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
+  const freeCliCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
+
+  // Chat view has its own dedicated 3-column layout from the screenshots, with a top bar
+  const isChatView = activeView === 'chat';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-primary)]">
+      {/* Top Status Bar */}
+      <header className="border-b border-[var(--color-border-subtle)] bg-[var(--color-sidebar)]/95 backdrop-blur sticky top-0 z-40">
+        <div className="px-4 h-12 flex items-center justify-between gap-3">
+          {/* Left Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#8755F5] to-[#438FEA] flex items-center justify-center shadow-sm shrink-0">
+              <Bot className="w-4 h-4 text-white" />
+            </div>
+            <div className="leading-tight truncate">
+              <div className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
+                <span>AI Agent Orchestrator</span>
+                {appMode === 'DEMO' && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30">
+                    DEMO OFFLINE
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-[var(--color-text-muted)]">
+                Route • Run • Orchestrate • Monitor
+              </div>
+            </div>
+          </div>
+
+          {/* Right Status + Mode + Policy */}
+          <div className="flex items-center gap-2.5 flex-wrap justify-end">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] font-mono">
+              <span className="w-2 h-2 rounded-full bg-[#16C784] animate-pulse" />
+              <span>
+                {readyCount}/{agents.length} Ready
+              </span>
+              <span className="text-[var(--color-text-muted)]">•</span>
+              <span className="text-[#438FEA]">{freeCliCount} Free/CLI</span>
+            </div>
+
+            {/* LIVE / DEMO Segmented Toggle */}
+            <div className="flex items-center p-0.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)]">
+              <button
+                onClick={() => setAppMode('LIVE')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  appMode === 'LIVE'
+                    ? 'bg-[#8755F5] text-white shadow-sm'
+                    : 'text-[var(--color-text-muted)] hover:text-white'
+                }`}
+              >
+                ▶ LIVE (CLIs & APIs)
+              </button>
+              <button
+                onClick={() => setAppMode('DEMO')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  appMode === 'DEMO'
+                    ? 'bg-[#8755F5] text-white shadow-sm'
+                    : 'text-[var(--color-text-muted)] hover:text-white'
+                }`}
+              >
+                DEMO (Offline)
+              </button>
+            </div>
+
+            {/* Routing Policy Dropdown */}
+            <div className="relative">
+              <select
+                value={routingPolicy}
+                onChange={(e) => {
+                  setRoutingPolicy(e.target.value as RoutingPolicy);
+                  showToast(`Routing policy: ${e.target.value}`);
+                }}
+                aria-label="Routing Policy"
+                className="appearance-none pl-3 pr-7 py-1.5 rounded-lg bg-[#0F2924] text-[#16C784] border border-[#16C784]/30 text-[12px] font-medium cursor-pointer focus:outline-none focus:border-[#8755F5]"
+              >
+                {POLICIES.map((p) => (
+                  <option key={p} value={p} className="bg-[#111827] text-white">
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[#16C784] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
+        {/* Secondary Action Strip */}
+        <div className="px-4 h-10 border-t border-[var(--color-border-subtle)] flex items-center justify-between bg-[var(--color-canvas)]/60">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={resetQuotas}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Quotas
+            </button>
+            <button
+              onClick={() => showToast('Configuration saved to orchestrator.db')}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Config
+            </button>
+            <button
+              onClick={toggleTheme}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              Theme
+            </button>
+            <button
+              onClick={() => showToast('No unread alerts • 429 auto-failover armed')}
+              className="p-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+              aria-label="Notifications"
+            >
+              <Bell className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Mock Window Controls */}
+          <div className="hidden sm:flex items-center gap-3 text-[var(--color-text-muted)]">
+            <span className="text-[11px] font-mono">
+              {appMode === 'LIVE' ? 'IPC: Tauri + SQLite' : 'Sandbox: In-Memory'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button className="p-1 hover:text-white cursor-pointer" aria-label="Minimize">
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <button className="p-1 hover:text-white cursor-pointer" aria-label="Maximize">
+                <Square className="w-3 h-3" />
+              </button>
+              <button className="p-1 hover:text-[#F05868] cursor-pointer" aria-label="Close">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Body */}
+      {isChatView ? (
+        <main className="flex-1 flex min-h-0 overflow-hidden">{children}</main>
+      ) : (
+        <div className="flex-1 flex min-h-0">
+          {/* Left Sidebar (~220px) */}
+          <aside className="w-[220px] shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--color-border-subtle)] flex flex-col justify-between p-3 hidden lg:flex">
+            <div>
+              {/* Profile */}
+              <div className="flex flex-col items-center py-4 border-b border-[var(--color-border-subtle)] mb-3">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#8755F5] to-[#438FEA] p-0.5 mb-2">
+                  <div className="w-full h-full rounded-full bg-[#151F32] flex items-center justify-center text-[15px] font-semibold text-white">
+                    V
+                  </div>
+                </div>
+                <div className="text-[14px] font-semibold">Hi, Vishal!</div>
+                <div className="text-[11px] text-[var(--color-text-muted)]">Free Tier • Local CLIs</div>
+              </div>
+
+              {/* Navigation */}
+              <nav className="space-y-1">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveView(item.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#8755F5] text-white shadow-sm shadow-[#8755F5]/25'
+                          : 'text-[var(--color-text-muted)] hover:text-white hover:bg-[var(--color-elevated)]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Go Premium Card */}
+            <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-b from-[#231B42] to-[#151F32] border border-[#8755F5]/40 text-center">
+              <div className="w-8 h-8 rounded-full bg-[#8755F5]/20 border border-[#8755F5]/40 flex items-center justify-center mx-auto mb-2">
+                <Crown className="w-4 h-4 text-[#A36AFF]" />
+              </div>
+              <div className="text-[13px] font-semibold text-white">Go Premium</div>
+              <p className="text-[11px] text-[var(--color-text-muted)] mt-1 mb-3 leading-snug">
+                Unlock higher limits, more agents & audits.
+              </p>
+              <button
+                onClick={() => showToast('Orchestrator Pro: Unlimited CLI pools & audit exports')}
+                className="w-full py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
+              >
+                Upgrade Now
+              </button>
+            </div>
+          </aside>
+
+          {/* Mobile Nav Bar */}
+          <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--color-sidebar)] border-t border-[var(--color-border-subtle)] flex overflow-x-auto px-2 py-1.5 gap-1">
+            {NAV_ITEMS.slice(0, 6).map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveView(item.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer ${
+                    active ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Main Content Area */}
+          <main className="flex-1 overflow-y-auto p-5 lg:p-6 pb-20 lg:pb-8">
+            <div className="max-w-[1380px] mx-auto">{children}</div>
+          </main>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#231B42] border border-[#8755F5] text-white text-[12px] font-medium shadow-xl flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[#16C784]" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+};
