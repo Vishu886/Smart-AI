@@ -6,7 +6,7 @@
 
 **Route • Run • Orchestrate • Monitor**
 
-Smart AI is a unified control center for orchestrating multiple local AI CLI tools (`agy-cli`, `claude-cli`, `chatgpt-cli` / Codex, `gemini-cli`, `ollama-local`) and paid API fallbacks (`openai-api`, `claude-api`) that remembers your conversation, lets one AI check another, and moves the work to the next AI when one reaches its limit. A list of `@MCP` servers and `/Plugins` is included; connecting them to the AIs is planned.
+Smart AI is a unified control center for orchestrating multiple local AI CLI tools (`agy-cli`, `claude-cli`, `chatgpt-cli` / Codex, `gemini-cli`, `ollama-local`) and paid API fallbacks (`openai-api`, `claude-api`) that remembers your conversation, lets one AI check another, and moves the work to the next AI when one reaches its limit. `@MCP` servers give the AIs more tools, and `/Plugins` run a command of yours or add a text.
 
 ---
 
@@ -90,8 +90,8 @@ If an AI reaches its limit, one from another provider goes on with what was alre
 - **Settings** has the time limit for a run, whether paid keys may be picked by themselves, and whether the AI tools may change files. That last one is off until you turn it on.
 
 ### 5. Plugins & MCP Servers
-- **Plugins:** Use **+ Add Custom Plugin** to register a `/slash-command` trigger, hook type (`Pre-Prompt Command`, `Post-Response Command`, or `System Addon`), shell script, and target agents. Newly saved plugins immediately appear in the `/` composer autocomplete.
-- **MCP Servers:** Use **+ Add MCP Server** to register a `@mention` trigger with `stdio` or `http` transport and attach it to specific agents. Newly saved servers immediately appear in the `@` composer autocomplete.
+- **Plugins:** Use **+ Add Custom Plugin** to make a `/name` that runs a command before the message (`Pre-Prompt Command`), after the answer (`Post-Response Command`), or adds a text (`System Addon`). A command is one program without a shell, runs in the project folder, and only after you allowed exactly that command.
+- **MCP Servers:** Use **+ Add MCP Server** to add a program (`stdio`) or an address (`http`). **Check** really starts or calls it and lists its tools. Write its `@name` in a message to use it. It works with Claude Code, Codex and Gemini CLI; Antigravity only uses the servers in its own settings.
 
 ### 6. Chat & Fleet
 - Start a new session with **+ New Chat**, pick or expand a **Project folder**, attach `@MCP` or `/Plugin` tokens, and send prompts while monitoring all 7 agents and daily usage in the right-hand **Agent Fleet** rail.
