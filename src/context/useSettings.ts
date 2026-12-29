@@ -32,9 +32,10 @@ export function useSettings(initial: Settings, showToast: (msg: string) => void)
     searchQuery,
     setSearchQuery,
     setUserName: (name: string) => {
-      const userName = name.trim() || settings.userName;
+      const userName = name.trim();
+      if (userName === settings.userName) return;
       update({ userName });
-      showToast(`AI will now call you "${userName}"`);
+      showToast(userName ? `AI will now call you "${userName}"` : 'AI will not use a name for you');
     },
   };
 }

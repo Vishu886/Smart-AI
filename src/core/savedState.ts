@@ -11,6 +11,7 @@ const MAX_TASKS = 200;
 export type AgentPrefs = Pick<AIAgent, 'enabled' | 'model' | 'activeAccountId' | 'limitedUntil' | 'limitTimeKnown'>;
 
 export interface Settings {
+  /** What the AIs call the user. Empty: they use no name. */
   userName: string;
   theme: 'dark' | 'light';
   mode: AppMode;
@@ -27,6 +28,8 @@ export interface Settings {
   timeoutSec: number;
   /** The AI tools may change files in the chosen folder */
   mayEdit: boolean;
+  /** The first-run screen was finished or skipped. Only somebody who never used the app sees it. */
+  setupDone: boolean;
 }
 
 export interface SavedState {
@@ -44,8 +47,8 @@ export interface SavedState {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  userName: 'Vishal', theme: 'dark', mode: 'LIVE', policy: POLICIES[0], folder: '', ollamaUrl: 'http://localhost:11434',
-  switchAtLimit: true, allowPaid: false, waitSec: 300, timeoutSec: 600, mayEdit: false,
+  userName: '', theme: 'dark', mode: 'LIVE', policy: POLICIES[0], folder: '', ollamaUrl: 'http://localhost:11434',
+  switchAtLimit: true, allowPaid: false, waitSec: 300, timeoutSec: 600, mayEdit: false, setupDone: true,
 };
 
 const list = <T>(v: unknown, ok: (x: any) => boolean): T[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && ok(x)) : []) as T[];
@@ -74,7 +77,7 @@ export function cleanState(raw: any): SavedState {
   return {
     version: VERSION,
     settings: {
-      userName: text(s.userName, '').trim() || d.userName,
+      userName: text(s.userName, '').trim(),
       theme: s.theme === 'light' ? 'light' : 'dark',
       mode: s.mode === 'DEMO' ? 'DEMO' : 'LIVE',
       policy: POLICIES.includes(s.policy) ? s.policy : d.policy,
@@ -85,6 +88,7 @@ export function cleanState(raw: any): SavedState {
       waitSec: within(s.waitSec, 10, 86400, d.waitSec),
       timeoutSec: within(s.timeoutSec, 10, 7200, d.timeoutSec),
       mayEdit: s.mayEdit === true,
+      setupDone: s.setupDone !== false,
     },
     agents: raw?.agents && typeof raw.agents === 'object' ? raw.agents : {},
     accounts: list<AgentAccount & { apiKey?: string }>(raw?.accounts, hasId).map(({ apiKey: _never, ...a }) => ({
@@ -124,8 +128,10 @@ const OLD_ENTRIES = [
 
 export function fromVersion1(storage: Storage, oldUserName?: string): SavedState {
   const get = (name: string) => storage.getItem(name) || undefined;
+  const usedBefore = oldUserName !== undefined || [...OLD_ENTRIES, 'smart_ai_accounts_v2'].some((name) => storage.getItem(name) !== null);
   return cleanState({
     settings: {
+      setupDone: usedBefore,
       userName: get('smart_ai_user_name') ?? oldUserName,
       theme: get('orchestrator_theme'),
       mode: get('orchestrator_mode'),

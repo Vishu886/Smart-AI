@@ -39,6 +39,18 @@ describe('the change from version 1', () => {
   it('starts from nothing without trouble', () => {
     expect(fromVersion1(storage(), 'Kim')).toMatchObject({ version: VERSION, settings: { userName: 'Kim', mode: 'LIVE' }, chats: [], activeChatId: null });
   });
+
+  it('shows the first-run screen only to somebody who never used the app', () => {
+    expect(fromVersion1(storage()).settings).toMatchObject({ setupDone: false, userName: '' });
+    expect(fromVersion1(old()).settings.setupDone).toBe(true);
+    expect(fromVersion1(storage({ smart_ai_accounts_v2: '[]' })).settings.setupDone).toBe(true);
+    expect(fromVersion1(storage(), 'Kim').settings.setupDone).toBe(true);
+    // A state from before this flag, and one that could not be read
+    expect(cleanState({ version: 2, settings: { userName: 'Sam' } }).settings).toMatchObject({ setupDone: true, userName: 'Sam' });
+    expect(cleanState(null).settings.setupDone).toBe(true);
+    // Closed in the middle of it
+    expect(cleanState({ version: 2, settings: { setupDone: false } }).settings.setupDone).toBe(false);
+  });
 });
 
 describe('a state that is not as it should be', () => {

@@ -33,7 +33,7 @@ interface Deps {
   refreshUsage: () => Promise<void>;
 }
 
-const systemText = (userName: string) => `You are Smart AI, an intelligent AI orchestrator. Address the user as ${userName}. Be concise and helpful.`;
+const systemText = (userName: string) => `You are Smart AI, an intelligent AI orchestrator. ${userName ? `Address the user as ${userName}. ` : ''}Be concise and helpful.`;
 
 /** The only place that starts an AI. */
 export function useRunner(initialRuns: RunRecord[], deps: Deps) {

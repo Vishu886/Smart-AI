@@ -112,8 +112,7 @@ export function buildHandoverMarkdown(params: {
   return `# Automated Quota Handover — Smart AI
 
 **Generated:** ${nowIso}
-**User:** ${userName}
-
+${userName ? `**User:** ${userName}\n` : ''}
 ---
 
 ## 1. Goal & Original Request
