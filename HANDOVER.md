@@ -9,7 +9,7 @@ The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still versio
 |---|---|
 | 1. Safe base | Done |
 | 2. Honest core | Done |
-| 3. MCP servers and plugins | Done, waiting for the owner's yes to push |
+| 3. MCP servers and plugins | Done |
 | 4. Polish | Next |
 | 5. Release | Not started |
 
