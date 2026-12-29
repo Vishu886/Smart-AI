@@ -14,9 +14,9 @@ import { until } from '../core/usage';
 
 export const TierBadge: React.FC<{ tier: AgentTier; label?: string }> = ({ tier, label }) => {
   const styles: Record<AgentTier, string> = {
-    LOCAL: 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30',
-    FREE: 'bg-[#15253E] text-[#438FEA] border-[#438FEA]/30',
-    PAID: 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]/40',
+    LOCAL: 'bg-[var(--color-ready-bg)] text-[var(--color-ready)] border-[var(--color-ready)]/30',
+    FREE: 'bg-[var(--color-accent-blue-bg)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue)]/30',
+    PAID: 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]/40',
   };
   return (
     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${styles[tier]}`}>
@@ -29,35 +29,35 @@ export const StatusBadge: React.FC<{ status: AgentStatus; limitedUntil?: number 
   switch (status) {
     case 'READY':
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#0F2924] text-[#16C784] border border-[#16C784]/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--color-ready-bg)] text-[var(--color-ready)] border border-[var(--color-ready)]/30">
           <CheckCircle2 className="w-3 h-3" />
           READY
         </span>
       );
     case 'COOLDOWN':
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30 font-mono">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border border-[var(--color-cooldown)]/30 font-mono">
           <Clock className="w-3 h-3" />
           LIMIT{limitedUntil ? ` • ${until(limitedUntil)}` : ''}
         </span>
       );
     case 'NEEDS_LOGIN':
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border border-[var(--color-cooldown)]/30">
           <AlertTriangle className="w-3 h-3" />
           NEEDS LOGIN
         </span>
       );
     case 'MISSING_CLI':
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border border-[var(--color-cooldown)]/30">
           <Terminal className="w-3 h-3" />
           MISSING CLI
         </span>
       );
     case 'DISABLED':
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#19243A] text-[#77849C] border border-[#293751]">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--color-elevated)] text-[var(--color-disabled)] border border-[var(--color-border-hairline)]">
           <Ban className="w-3 h-3" />
           DISABLED
         </span>
@@ -71,7 +71,7 @@ interface CompactAgentCardProps {
 }
 
 const Meter: React.FC<{ label: string; left: number; reset: string; estimate?: boolean }> = ({ label, left, reset, estimate }) => {
-  const [text, bar] = left <= 15 ? ['text-[#F05868]', 'bg-[#F05868]'] : left <= 35 ? ['text-[#F4B740]', 'bg-[#F4B740]'] : ['text-[#16C784]', 'bg-[#16C784]'];
+  const [text, bar] = left <= 15 ? ['text-[var(--color-limit)]', 'bg-[var(--color-limit)]'] : left <= 35 ? ['text-[var(--color-cooldown)]', 'bg-[var(--color-cooldown)]'] : ['text-[var(--color-ready)]', 'bg-[var(--color-ready)]'];
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -110,8 +110,8 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
     <div
       className={`p-3.5 rounded-xl border transition-colors ${
         agent.status === 'DISABLED'
-          ? 'bg-[var(--color-elevated)]/60 border-[var(--color-border-subtle)] opacity-75'
-          : 'bg-[var(--color-card)] border-[var(--color-border-hairline)] hover:border-[#8755F5]/50'
+          ? 'bg-[var(--color-elevated)]/60 border-[var(--color-border-subtle)]'
+          : 'bg-[var(--color-card)] border-[var(--color-border-hairline)] hover:border-[var(--color-primary)]/50'
       }`}
     >
       <div className="flex items-center justify-between gap-2 mb-1">
@@ -128,7 +128,7 @@ export const CompactAgentCard: React.FC<CompactAgentCardProps> = ({ agent, onTog
           aria-label={`Toggle ${agent.name}`}
           onClick={() => onToggle(agent.id)}
           className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-            agent.enabled ? 'bg-[#16C784]' : 'bg-[#293751]'
+            agent.enabled ? 'bg-[var(--color-ready)]' : 'bg-[var(--color-border-hairline)]'
           }`}
         >
           <span
@@ -166,7 +166,7 @@ export const FullAgentStateCard: React.FC<FullAgentStateCardProps> = ({ agent, a
     {agent.status === 'NEEDS_LOGIN' && (
       <button
         onClick={onSignIn}
-        className="w-full py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
+        className="w-full py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium transition-colors cursor-pointer"
       >
         {agent.tier === 'PAID' ? 'Add a key' : 'Sign in'}
       </button>
@@ -174,11 +174,11 @@ export const FullAgentStateCard: React.FC<FullAgentStateCardProps> = ({ agent, a
     {(agent.status === 'READY' || agent.status === 'COOLDOWN') && <AgentUsage agent={agent} />}
     {agent.status === 'MISSING_CLI' && (
       <div className="font-mono text-[12px] text-[var(--color-text-muted)]">
-        Binary <code className="text-[#F4B740]">`{binaryName(agent.id)}`</code> not found in PATH
+        Binary <code className="text-[var(--color-cooldown)]">`{binaryName(agent.id)}`</code> not found in PATH
       </div>
     )}
     {agent.status === 'DISABLED' && (
-      <div className="text-[12px] text-[#77849C]">{agent.enabled ? 'Ollama is not running' : 'Turned off'}</div>
+      <div className="text-[12px] text-[var(--color-disabled)]">{agent.enabled ? 'Ollama is not running' : 'Turned off'}</div>
     )}
   </div>
 );
@@ -194,7 +194,7 @@ export const AccountSelect: React.FC<{ agent: AIAgent; accounts: AgentAccount[];
         value={accountFor(agent, accounts)?.id ?? ''}
         onChange={(e) => onSelect(e.target.value)}
         aria-label={`Account for ${agent.id}`}
-        className="w-full appearance-none pl-3 pr-8 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#8755F5]"
+        className="w-full appearance-none pl-3 pr-8 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-primary)] focus:border-[var(--color-primary)]"
       >
         {ownSignIn && <option value="">Sign-in of the tool</option>}
         {keys.map((a) => (

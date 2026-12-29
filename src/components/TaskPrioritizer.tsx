@@ -9,10 +9,10 @@ interface TaskPrioritizerProps {
 }
 
 const PHASE_BADGE: Record<TaskPhase, string> = {
-  clarify: 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/40',
-  read: 'bg-[#15253E] text-[#438FEA] border-[#438FEA]/40',
-  write: 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]/40',
-  verify: 'bg-[#0F2924] text-[#16C784] border-[#16C784]/40',
+  clarify: 'bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border-[var(--color-cooldown)]/40',
+  read: 'bg-[var(--color-accent-blue-bg)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue)]/40',
+  write: 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]/40',
+  verify: 'bg-[var(--color-ready-bg)] text-[var(--color-ready)] border-[var(--color-ready)]/40',
 };
 
 export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountChange }) => {
@@ -67,7 +67,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
       <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-[#A36AFF]" />
+            <GitBranch className="w-4 h-4 text-[var(--color-primary-secondary)]" />
             Task Builder & Presets
           </h3>
           <div className="flex items-center gap-2 flex-wrap">
@@ -82,7 +82,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
             ))}
             <button
               onClick={() => setTasks([])}
-              className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:text-[#F05868] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:text-[var(--color-limit)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
             >
               Clear
             </button>
@@ -96,7 +96,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Task title (e.g. Inspect auth middleware)"
-              className="md:col-span-2 px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
+              className="md:col-span-2 px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[var(--color-primary)]"
             />
             <select
               value={phase}
@@ -128,7 +128,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
                   type="checkbox"
                   checked={isRisky}
                   onChange={(e) => setIsRisky(e.target.checked)}
-                  className="accent-[#8755F5]"
+                  className="accent-[var(--color-primary)]"
                 />
                 <span>Risky</span>
               </label>
@@ -137,7 +137,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
                   type="checkbox"
                   checked={isAmbiguous}
                   onChange={(e) => setIsAmbiguous(e.target.checked)}
-                  className="accent-[#8755F5]"
+                  className="accent-[var(--color-primary)]"
                 />
                 <span>Ambiguous</span>
               </label>
@@ -152,7 +152,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
                       onClick={() => toggleDep(t.id)}
                       className={`px-2 py-0.5 rounded-full text-[11px] border cursor-pointer ${
                         dependsOn.includes(t.id)
-                          ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]'
+                          ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]'
                           : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
                       }`}
                     >
@@ -165,7 +165,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
 
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Task
@@ -176,7 +176,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
 
       {/* Circular Dependency / Error Alert */}
       {plan.error && (
-        <div className="p-3.5 rounded-xl bg-[#2E151E] border border-[#F05868]/50 text-[#F05868] text-[12px] flex items-center gap-2">
+        <div className="p-3.5 rounded-xl bg-[var(--color-limit-bg)] border border-[var(--color-limit)]/50 text-[var(--color-limit)] text-[12px] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{plan.error}</span>
         </div>
@@ -189,11 +189,11 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
             <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] font-mono text-[11px] font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] font-mono text-[11px] font-semibold">
                     Wave {wave.waveIndex}
                   </span>
                   {wave.tasks.length > 1 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] font-mono text-[10px]">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--color-ready-bg)] text-[var(--color-ready)] font-mono text-[10px]">
                       {wave.tasks.length} Parallel
                     </span>
                   )}
@@ -223,7 +223,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
                           </span>
                         )}
                         {(t.isRisky || t.isAmbiguous) && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#2B2214] text-[#F4B740] text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] text-[10px]">
                             {t.isRisky ? 'Risky' : 'Ambiguous'}
                           </span>
                         )}
@@ -232,7 +232,7 @@ export const TaskPrioritizer: React.FC<TaskPrioritizerProps> = ({ onWaveCountCha
                     <button
                       onClick={() => removeTask(t.id)}
                       aria-label={`Remove ${t.title}`}
-                      className="text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer"
+                      className="text-[var(--color-text-muted)] hover:text-[var(--color-limit)] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

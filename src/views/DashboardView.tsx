@@ -73,7 +73,7 @@ export const DashboardView: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search agents, tasks, plugins, MCPs..."
-            className="w-full pl-9 pr-14 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[#8755F5] focus:outline-none text-[12px]"
+            className="w-full pl-9 pr-14 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[var(--color-primary)] text-[12px]"
           />
           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] font-mono text-[10px] text-[var(--color-text-muted)]">
             Ctrl K
@@ -83,16 +83,16 @@ export const DashboardView: React.FC = () => {
 
       {/* Hero Welcome Card + 2x2 KPI Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-7 p-5 rounded-xl bg-gradient-to-br from-[#19243A] via-[#151F32] to-[#231B42]/70 border border-[var(--color-border-hairline)] flex flex-col sm:flex-row items-start sm:items-center gap-4 justify-between">
+        <div className="xl:col-span-7 p-5 rounded-xl bg-gradient-to-br from-[var(--color-elevated)] via-[var(--color-card)] to-[var(--color-primary-bg)]/70 border border-[var(--color-border-hairline)] flex flex-col sm:flex-row items-start sm:items-center gap-4 justify-between">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#8755F5] to-[#438FEA] p-0.5 shrink-0 shadow-lg shadow-[#8755F5]/20">
-              <div className="w-full h-full rounded-[14px] bg-[#151F32] flex items-center justify-center text-xl font-bold text-white">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-accent-blue)] p-0.5 shrink-0 shadow-lg shadow-[var(--color-primary)]/20">
+              <div className="w-full h-full rounded-[14px] bg-[var(--color-card)] flex items-center justify-center text-xl font-bold text-[var(--color-text-primary)]">
                 {userName.charAt(0).toUpperCase()}
               </div>
             </div>
             <div>
               <h2 className="text-[18px] font-semibold flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#A36AFF]" />
+                <Sparkles className="w-4 h-4 text-[var(--color-primary-secondary)]" />
                 {greeting()}, {userName}!
               </h2>
               <p className="text-[13px] text-[var(--color-text-muted)] mt-0.5 max-w-md">
@@ -101,7 +101,7 @@ export const DashboardView: React.FC = () => {
               <div className="flex items-center gap-2.5 mt-3.5">
                 <button
                   onClick={() => setActiveView('tasks')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   New Task
@@ -120,7 +120,7 @@ export const DashboardView: React.FC = () => {
         {/* Top-Right 2x2 KPI Grid */}
         <div className="xl:col-span-5 grid grid-cols-2 gap-3">
           <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#231B42] text-[#A36AFF] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] flex items-center justify-center shrink-0">
               <Zap className="w-4 h-4" />
             </div>
             <div>
@@ -132,7 +132,7 @@ export const DashboardView: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#0F2924] text-[#16C784] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[var(--color-ready-bg)] text-[var(--color-ready)] flex items-center justify-center shrink-0">
               <Layers className="w-4 h-4" />
             </div>
             <div>
@@ -142,7 +142,7 @@ export const DashboardView: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#15253E] text-[#438FEA] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[var(--color-accent-blue-bg)] text-[var(--color-accent-blue)] flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
@@ -152,7 +152,7 @@ export const DashboardView: React.FC = () => {
           </div>
 
           <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#2B2214] text-[#F4B740] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] flex items-center justify-center shrink-0">
               <Coins className="w-4 h-4" />
             </div>
             <div>
@@ -214,8 +214,8 @@ export const DashboardView: React.FC = () => {
                     onClick={tile.action}
                     className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer ${
                       tile.primary
-                        ? 'bg-[#8755F5] border-[#A36AFF] text-white hover:bg-[#A36AFF]'
-                        : 'bg-[var(--color-elevated)] border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-white hover:border-[#8755F5]/50'
+                        ? 'bg-[var(--color-primary)] border-[var(--color-primary-secondary)] text-white hover:bg-[var(--color-primary-hover)]'
+                        : 'bg-[var(--color-elevated)] border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-primary)]/50'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -236,7 +236,7 @@ export const DashboardView: React.FC = () => {
                   setUsageFilter(e.target.value as Period);
                 }}
                 aria-label="Usage timeframe"
-                className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[11px] focus:outline-none"
+                className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[11px]"
               >
                 <option>This Week</option>
                 <option>Last 30 Days</option>
@@ -271,7 +271,7 @@ export const DashboardView: React.FC = () => {
                   {bars.map((bar, idx) => (
                     <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                       <div
-                        className="w-full rounded-t-md bg-gradient-to-t from-[#8755F5] to-[#A36AFF] transition-all"
+                        className="w-full rounded-t-md bg-gradient-to-t from-[var(--color-primary)] to-[var(--color-primary-secondary)] transition-all"
                         style={{ height: `${Math.round((bar.requests / maxBar) * 100)}%` }}
                         title={`${bar.requests} requests`}
                       />
@@ -285,10 +285,10 @@ export const DashboardView: React.FC = () => {
                 <div className="text-[11px] font-medium">Agent Usage</div>
                 {(() => {
                   const colors = [
-                    { color: '#8755F5', textClass: 'text-[#A36AFF]' },
-                    { color: '#16C784', textClass: 'text-[#16C784]' },
-                    { color: '#438FEA', textClass: 'text-[#438FEA]' },
-                    { color: '#F4B740', textClass: 'text-[#F4B740]' },
+                    { color: 'var(--color-primary)', textClass: 'text-[var(--color-primary-secondary)]' },
+                    { color: 'var(--color-ready)', textClass: 'text-[var(--color-ready)]' },
+                    { color: 'var(--color-accent-blue)', textClass: 'text-[var(--color-accent-blue)]' },
+                    { color: 'var(--color-cooldown)', textClass: 'text-[var(--color-cooldown)]' },
                   ];
                   const counts = new Map<string, number>();
                   for (const r of shownRuns) counts.set(r.agentId, (counts.get(r.agentId) ?? 0) + 1);
@@ -303,7 +303,7 @@ export const DashboardView: React.FC = () => {
                     <>
                       <div className="relative w-20 h-20 mx-auto my-1.5">
                         <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                          <circle cx="18" cy="18" r="14" fill="none" stroke="#282C45" strokeWidth="4" />
+                          <circle cx="18" cy="18" r="14" fill="none" stroke="var(--color-input)" strokeWidth="4" />
                           {shares.map((s) => {
                             if (s.pct <= 0) return null;
                             const currentOffset = offset;
@@ -351,7 +351,7 @@ export const DashboardView: React.FC = () => {
           <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)]">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[14px] font-semibold flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-[#A36AFF]" />
+                <Activity className="w-4 h-4 text-[var(--color-primary-secondary)]" />
                 Activity
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-elevated)] text-[var(--color-text-muted)] border border-[var(--color-border-hairline)] font-mono text-[11px]">
@@ -384,7 +384,7 @@ export const DashboardView: React.FC = () => {
               <h3 className="text-[14px] font-semibold">Recent Tasks</h3>
               <button
                 onClick={() => setActiveView('history')}
-                className="text-[11px] text-[#A36AFF] hover:underline cursor-pointer"
+                className="text-[11px] text-[var(--color-primary-secondary)] hover:underline cursor-pointer"
               >
                 See All
               </button>
@@ -410,13 +410,13 @@ export const DashboardView: React.FC = () => {
                     <TaskStatusIcon status={task.status} />
                   </div>
                   <div className="flex items-center gap-2 mt-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] text-[10px] font-medium">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] text-[10px] font-medium">
                       {task.agentSummary}
                     </span>
                   </div>
                   <div
                     className={`font-mono text-[11px] mt-1.5 ${
-                      task.status === 'Failed' ? 'text-[#F05868]' : 'text-[var(--color-text-muted)]'
+                      task.status === 'Failed' ? 'text-[var(--color-limit)]' : 'text-[var(--color-text-muted)]'
                     }`}
                   >
                     {task.errorReason

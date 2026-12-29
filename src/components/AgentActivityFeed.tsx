@@ -169,20 +169,20 @@ export const AgentActivityFeed: React.FC<AgentActivityFeedProps> = ({
     <div
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="rounded-xl bg-[#0B101D] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:outline-none focus:border-[#8755F5]/60"
+      className="rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]/60"
     >
       {/* Compact Header (collapsible once final response arrives) */}
       <div className="px-3 py-1.5 border-b border-[var(--color-border-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer"
+          className="inline-flex items-center gap-1.5 hover:text-[var(--color-text-primary)] cursor-pointer"
         >
           {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          <span className="font-semibold text-[#E2E8F0]">Execution Log</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Execution Log</span>
           <span>({steps.length} {steps.length === 1 ? 'step' : 'steps'})</span>
         </button>
-        <span className="text-[10px] opacity-75">ctrl+o to expand</span>
+        <span className="text-[10px]">ctrl+o to expand</span>
       </div>
 
       {!collapsed && (
@@ -198,12 +198,12 @@ export const AgentActivityFeed: React.FC<AgentActivityFeedProps> = ({
 
             const dotClass =
               group.kind === 'thought' && group.status !== 'error'
-                ? 'bg-[#77849C]'
+                ? 'bg-[var(--color-disabled)]'
                 : group.status === 'running'
-                ? 'bg-[#F4B740] animate-pulse'
+                ? 'bg-[var(--color-cooldown)] animate-pulse'
                 : group.status === 'error'
-                ? 'bg-[#F05868]'
-                : 'bg-[#16C784]';
+                ? 'bg-[var(--color-limit)]'
+                : 'bg-[var(--color-ready)]';
 
             return (
               <div key={group.key} className="space-y-1">
@@ -211,17 +211,17 @@ export const AgentActivityFeed: React.FC<AgentActivityFeedProps> = ({
                   type="button"
                   onClick={() => hasExpandable && toggleGroup(group.key)}
                   className={`w-full flex items-center gap-2 text-left min-w-0 ${
-                    hasExpandable ? 'cursor-pointer hover:bg-white/[0.03] rounded px-1 -mx-1 py-0.5' : ''
+                    hasExpandable ? 'cursor-pointer hover:bg-[var(--color-elevated)]/60 rounded px-1 -mx-1 py-0.5' : ''
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
                   <span
                     className={`font-semibold shrink-0 tabular-nums ${
                       group.status === 'error'
-                        ? 'text-[#F05868]'
+                        ? 'text-[var(--color-limit)]'
                         : group.kind === 'thought'
-                        ? 'text-[#AAB5C9]'
-                        : 'text-[#F8FAFC]'
+                        ? 'text-[var(--color-text-muted)]'
+                        : 'text-[var(--color-text-primary)]'
                     }`}
                   >
                     {boldLabel}
@@ -234,19 +234,19 @@ export const AgentActivityFeed: React.FC<AgentActivityFeedProps> = ({
                 </button>
 
                 {activeSubline && (
-                  <div className="pl-4 flex items-center gap-2 text-[11px] text-[#438FEA] tabular-nums">
-                    <span className="text-[#77849C]">└</span>
+                  <div className="pl-4 flex items-center gap-2 text-[11px] text-[var(--color-accent-blue)] tabular-nums">
+                    <span className="text-[var(--color-disabled)]">└</span>
                     <span>{activeSubline}</span>
                   </div>
                 )}
 
                 {isExpanded && (
-                  <div className="ml-4 pl-2.5 border-l border-[#293751] space-y-1.5 py-1 text-[11px] text-[#AAB5C9]">
+                  <div className="ml-4 pl-2.5 border-l border-[var(--color-border-hairline)] space-y-1.5 py-1 text-[11px] text-[var(--color-text-muted)]">
                     {group.items.map((item) => (
                       <div key={item.id} className="space-y-1">
-                        <div className="text-[#E2E8F0] break-all">{item.label}</div>
+                        <div className="text-[var(--color-text-primary)] break-all">{item.label}</div>
                         {item.detail && (
-                          <pre className="p-2 rounded bg-[#080D19] border border-[#1E293B] text-[11px] overflow-x-auto whitespace-pre-wrap text-[#AAB5C9]">
+                          <pre className="p-2 rounded bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] text-[11px] overflow-x-auto whitespace-pre-wrap text-[var(--color-text-muted)]">
                             {item.detail}
                           </pre>
                         )}

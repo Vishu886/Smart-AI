@@ -43,7 +43,7 @@ export const ModelPicker: React.FC<{ agent: AIAgent; onChange: (model: string) =
         onKeyDown={(e) => e.key === 'Enter' && save(e.currentTarget)}
         placeholder={isOllama ? 'First installed model' : canList || agent.tier === 'PAID' ? 'Usual model' : 'Usual model of the tool, or type a name'}
         aria-label={`Model for ${agent.id}`}
-        className="w-full px-3 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+        className="w-full px-3 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
       />
       <datalist id={`models-${agent.id}`}>
         {models?.map((m) => (

@@ -22,7 +22,7 @@ export const HighlightedTokens: React.FC<{ text: string }> = ({ text }) => {
           return (
             <span
               key={idx}
-              className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[12px]"
+              className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border border-[var(--color-primary)]/40 font-mono text-[12px]"
             >
               {part}
             </span>
@@ -152,7 +152,7 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="w-full rounded-xl bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[#8755F5] focus:outline-none px-3.5 py-2.5 text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]/60 resize-none"
+        className="w-full rounded-xl bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[var(--color-primary)] px-3.5 py-2.5 text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] resize-none"
       />
 
       {/* Styled inline token pills */}
@@ -162,7 +162,7 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
           {tokens.map((tok) => (
             <span
               key={tok}
-              className="px-2 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[11px]"
+              className="px-2 py-0.5 rounded-full bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border border-[var(--color-primary)]/40 font-mono text-[11px]"
             >
               {tok}
             </span>
@@ -172,12 +172,12 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
 
       {/* Autocomplete Popover */}
       {triggerType && items.length > 0 && (
-        <div className="absolute left-0 right-0 bottom-full mb-2 z-50 rounded-xl bg-[#111827] border border-[#8755F5]/60 shadow-2xl overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between text-[11px] text-[#AAB5C9]">
+        <div className="absolute left-0 right-0 bottom-full mb-2 z-50 rounded-xl bg-[var(--color-sidebar)] border border-[var(--color-primary)]/60 shadow-2xl overflow-hidden">
+          <div className="px-3 py-1.5 border-b border-[var(--color-border-subtle)] flex items-center justify-between text-[11px] text-[var(--color-text-muted)]">
             <span className="font-semibold tracking-wide uppercase">
               {triggerType === '@' ? 'MCP SERVERS (@)' : 'PLUGINS & WORKFLOWS (/)'}
             </span>
-            <span className="font-mono text-[#A36AFF]">
+            <span className="font-mono text-[var(--color-primary-secondary)]">
               {triggerType === '@' ? 'Tab to insert' : 'Enter to attach'}
             </span>
           </div>
@@ -192,12 +192,12 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left transition-colors cursor-pointer ${
                   idx === selectedIndex
-                    ? 'bg-[#231B42] border border-[#8755F5]/50 text-white'
-                    : 'hover:bg-[#19243A] text-[#AAB5C9]'
+                    ? 'bg-[var(--color-primary-bg)] border border-[var(--color-primary)]/50 text-[var(--color-text-primary)]'
+                    : 'hover:bg-[var(--color-elevated)] text-[var(--color-text-muted)]'
                 }`}
               >
-                <span className="font-mono text-[12px] text-[#A36AFF] font-medium">{item.label}</span>
-                <span className="text-[11px] text-[#77849C] truncate ml-3">{item.detail}</span>
+                <span className="font-mono text-[12px] text-[var(--color-primary-secondary)] font-medium">{item.label}</span>
+                <span className="text-[11px] text-[var(--color-disabled)] truncate ml-3">{item.detail}</span>
               </button>
             ))}
           </div>

@@ -107,7 +107,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <img
               src="./logo.png"
               alt="Smart AI Logo"
-              className="w-8 h-8 rounded-lg object-cover shadow-sm shrink-0 border border-[#8755F5]/40"
+              className="w-8 h-8 rounded-lg object-cover shadow-sm shrink-0 border border-[var(--color-primary)]/40"
             />
             <div className="leading-tight truncate">
               <div className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
@@ -116,7 +116,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   • AI Agent Orchestrator
                 </span>
                 {appMode === 'DEMO' && (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border border-[var(--color-cooldown)]/30">
                     DEMO OFFLINE
                   </span>
                 )}
@@ -130,12 +130,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           {/* Right Status + Mode + Policy */}
           <div className="flex items-center gap-2.5 flex-wrap justify-end">
             <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] font-mono">
-              <span className="w-2 h-2 rounded-full bg-[#16C784] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[var(--color-ready)] animate-pulse" />
               <span>
                 {readyCount}/{agents.length} Ready
               </span>
               <span className="text-[var(--color-text-muted)]">•</span>
-              <span className="text-[#438FEA]">{freeCliCount} Free/CLI</span>
+              <span className="text-[var(--color-accent-blue)]">{freeCliCount} Free/CLI</span>
             </div>
 
             {/* LIVE / DEMO Segmented Toggle */}
@@ -144,8 +144,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 onClick={() => setAppMode('LIVE')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
                   appMode === 'LIVE'
-                    ? 'bg-[#8755F5] text-white shadow-sm'
-                    : 'text-[var(--color-text-muted)] hover:text-white'
+                    ? 'bg-[var(--color-primary)] text-white shadow-sm'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 ▶ LIVE (CLIs & APIs)
@@ -154,8 +154,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 onClick={() => setAppMode('DEMO')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
                   appMode === 'DEMO'
-                    ? 'bg-[#8755F5] text-white shadow-sm'
-                    : 'text-[var(--color-text-muted)] hover:text-white'
+                    ? 'bg-[var(--color-primary)] text-white shadow-sm'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 DEMO (Offline)
@@ -171,15 +171,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   showToast(`Routing policy: ${e.target.value}`);
                 }}
                 aria-label="Routing Policy"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-lg bg-[#0F2924] text-[#16C784] border border-[#16C784]/30 text-[12px] font-medium cursor-pointer focus:outline-none focus:border-[#8755F5]"
+                className="appearance-none pl-3 pr-7 py-1.5 rounded-lg bg-[var(--color-ready-bg)] text-[var(--color-ready)] border border-[var(--color-ready)]/30 text-[12px] font-medium cursor-pointer focus:border-[var(--color-primary)]"
               >
                 {POLICIES.map((p) => (
-                  <option key={p} value={p} className="bg-[#111827] text-white">
+                  <option key={p} value={p} className="bg-[var(--color-sidebar)] text-[var(--color-text-primary)]">
                     {p}
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#16C784] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--color-ready)] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
         </div>
@@ -189,28 +189,28 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <div className="flex items-center gap-2">
             <button
               onClick={refreshLimits}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Refresh Usage
             </button>
             <button
               onClick={saveNow}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium transition-colors cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               Save Config
             </button>
             <button
               onClick={toggleTheme}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               Theme
             </button>
             <button
               onClick={() => showToast(quotaAlerts.length ? quotaAlerts.map((a) => `${a.agentId}: ${a.leftPct}% left`).join(' • ') : 'No AI has reported that it is close to its limit')}
-              className="p-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
               aria-label="Notifications"
             >
               <Bell className="w-3.5 h-3.5" />
@@ -227,13 +227,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 : 'Sandbox: Offline'}
             </span>
             <div className="flex items-center gap-1.5">
-              <button className="p-1 hover:text-white cursor-pointer" aria-label="Minimize">
+              <button className="p-1 hover:text-[var(--color-text-primary)] cursor-pointer" aria-label="Minimize">
                 <Minus className="w-3.5 h-3.5" />
               </button>
-              <button className="p-1 hover:text-white cursor-pointer" aria-label="Maximize">
+              <button className="p-1 hover:text-[var(--color-text-primary)] cursor-pointer" aria-label="Maximize">
                 <Square className="w-3 h-3" />
               </button>
-              <button className="p-1 hover:text-[#F05868] cursor-pointer" aria-label="Close">
+              <button className="p-1 hover:text-[var(--color-limit)] cursor-pointer" aria-label="Close">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -241,9 +241,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         </div>
 
         {notice && (
-          <div role="alert" className="px-4 py-1.5 border-t border-[#F05868]/40 bg-[#2E151E] text-[#F05868] flex items-center justify-between gap-2 text-[12px]">
+          <div role="alert" className="px-4 py-1.5 border-t border-[var(--color-limit)]/40 bg-[var(--color-limit-bg)] text-[var(--color-limit)] flex items-center justify-between gap-2 text-[12px]">
             <span className="break-all">{notice}</span>
-            <button onClick={closeNotice} aria-label="Close this message" className="p-1 hover:text-white cursor-pointer shrink-0">
+            <button onClick={closeNotice} aria-label="Close this message" className="p-1 hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -251,7 +251,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
         {/* 90% Quota Threshold & Automated Handover Banner */}
         {quotaAlerts.length > 0 && (
-          <div className="px-4 py-1.5 border-t border-[#F4B740]/40 bg-[#2B2214] text-[#F4B740] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="px-4 py-1.5 border-t border-[var(--color-cooldown)]/40 bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -261,7 +261,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
             <button
               onClick={() => generateAndSaveHandover()}
-              className="px-2.5 py-1 rounded-md bg-[#F4B740] text-[#080D19] font-semibold text-[11px] hover:opacity-90 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-[var(--color-cooldown)] text-[var(--color-on-cooldown)] font-semibold text-[11px] hover:opacity-90 cursor-pointer"
             >
               Generate HANDOVER.md & Copy Prompt
             </button>
@@ -276,8 +276,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <div className="flex-1 min-h-0 flex flex-col">
               {/* Profile (Editable Name) */}
               <div className="flex flex-col items-center py-3 border-b border-[var(--color-border-subtle)] mb-2.5 shrink-0">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#8755F5] to-[#438FEA] p-0.5 mb-2">
-                  <div className="w-full h-full rounded-full bg-[#151F32] flex items-center justify-center text-[15px] font-semibold text-white">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-accent-blue)] p-0.5 mb-2">
+                  <div className="w-full h-full rounded-full bg-[var(--color-card)] flex items-center justify-center text-[15px] font-semibold text-[var(--color-text-primary)]">
                     {userName.charAt(0).toUpperCase()}
                   </div>
                 </div>
@@ -296,12 +296,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       }}
                       autoFocus
                       aria-label="Your Name for AI"
-                      className="w-full px-2 py-1 rounded bg-[var(--color-input)] border border-[#8755F5] text-[13px] text-center focus:outline-none"
+                      className="w-full px-2 py-1 rounded bg-[var(--color-input)] border border-[var(--color-primary)] text-[13px] text-center"
                     />
                     <button
                       onClick={commitName}
                       aria-label="Save Name"
-                      className="p-1 rounded bg-[#8755F5] text-white cursor-pointer shrink-0"
+                      className="p-1 rounded bg-[var(--color-primary)] text-white cursor-pointer shrink-0"
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
@@ -310,7 +310,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   <button
                     onClick={() => setIsEditingName(true)}
                     title="Click to edit the name AI calls you"
-                    className="group inline-flex items-center gap-1.5 text-[14px] font-semibold hover:text-[#A36AFF] transition-colors cursor-pointer"
+                    className="group inline-flex items-center gap-1.5 text-[14px] font-semibold hover:text-[var(--color-primary-secondary)] transition-colors cursor-pointer"
                   >
                     <span>Hi, {userName}!</span>
                     <Pencil className="w-3 h-3 opacity-50 group-hover:opacity-100" />
@@ -330,8 +330,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       onClick={() => setActiveView(item.id)}
                       className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all cursor-pointer ${
                         active
-                          ? 'bg-[#8755F5] text-white shadow-sm shadow-[#8755F5]/25'
-                          : 'text-[var(--color-text-muted)] hover:text-white hover:bg-[var(--color-elevated)]'
+                          ? 'bg-[var(--color-primary)] text-white shadow-sm shadow-[var(--color-primary)]/25'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)]'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -348,7 +348,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     createNewChat();
                     setActiveView('chat');
                   }}
-                  className="w-full py-1.5 px-3 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium flex items-center justify-between transition-colors shrink-0 cursor-pointer"
+                  className="w-full py-1.5 px-3 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium flex items-center justify-between transition-colors shrink-0 cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Plus className="w-3.5 h-3.5" />
@@ -363,7 +363,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       Pinned Projects
                     </div>
                     {pinnedProjects.length === 0 ? (
-                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]/60">
+                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]">
                         None pinned
                       </div>
                     ) : (
@@ -377,13 +377,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                               onClick={() => setActiveView('chat')}
                               className="flex items-center gap-1.5 min-w-0 cursor-pointer"
                             >
-                              <Folder className="w-3.5 h-3.5 text-[#A36AFF] shrink-0" />
+                              <Folder className="w-3.5 h-3.5 text-[var(--color-primary-secondary)] shrink-0" />
                               <span className="truncate">{proj}</span>
                             </button>
                             <button
                               onClick={() => unpinProject(proj)}
                               aria-label={`Unpin ${proj}`}
-                              className="opacity-0 group-hover:opacity-100 hover:text-[#F05868] cursor-pointer"
+                              className="opacity-0 group-hover:opacity-100 hover:text-[var(--color-limit)] cursor-pointer"
                             >
                               <XIcon className="w-3 h-3" />
                             </button>
@@ -398,7 +398,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       Chat History
                     </div>
                     {chatThreads.length === 0 ? (
-                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]/60">
+                      <div className="px-1.5 text-[11px] text-[var(--color-text-muted)]">
                         No chats yet
                       </div>
                     ) : (
@@ -408,7 +408,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                             key={thread.id}
                             className={`group flex items-center justify-between gap-1 px-2 py-1 rounded-lg transition-colors ${
                               activeView === 'chat' && thread.id === activeChatId
-                                ? 'bg-[#231B42] text-white border border-[#8755F5]/50'
+                                ? 'bg-[var(--color-primary-bg)] text-[var(--color-text-primary)] border border-[var(--color-primary)]/50'
                                 : 'text-[var(--color-text-muted)] hover:bg-[var(--color-elevated)]'
                             }`}
                           >
@@ -424,7 +424,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                             <button
                               onClick={() => deleteChat(thread.id)}
                               aria-label={`Delete ${thread.title}`}
-                              className="opacity-0 group-hover:opacity-100 hover:text-[#F05868] cursor-pointer"
+                              className="opacity-0 group-hover:opacity-100 hover:text-[var(--color-limit)] cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -448,7 +448,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   key={item.id}
                   onClick={() => setActiveView(item.id)}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer ${
-                    active ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)]'
+                    active ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-muted)]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -470,8 +470,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#231B42] border border-[#8755F5] text-white text-[12px] font-medium shadow-xl flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#16C784]" />
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[var(--color-primary-bg)] border border-[var(--color-primary)] text-[var(--color-text-primary)] text-[12px] font-medium shadow-xl flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[var(--color-ready)]" />
           <span>{toast}</span>
         </div>
       )}

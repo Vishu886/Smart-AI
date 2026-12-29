@@ -10,9 +10,9 @@ interface TokenEstimatorProps {
 }
 
 const TIER_STYLES: Record<CostTier, string> = {
-  low: 'bg-[#0F2924] text-[#16C784] border-[#16C784]/40',
-  medium: 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/40',
-  high: 'bg-[#2E151E] text-[#F05868] border-[#F05868]/40',
+  low: 'bg-[var(--color-ready-bg)] text-[var(--color-ready)] border-[var(--color-ready)]/40',
+  medium: 'bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border-[var(--color-cooldown)]/40',
+  high: 'bg-[var(--color-limit-bg)] text-[var(--color-limit)] border-[var(--color-limit)]/40',
 };
 
 export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
@@ -75,8 +75,8 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
                 onClick={() => setContentMode(mode)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium capitalize cursor-pointer ${
                   contentMode === mode
-                    ? 'bg-[#8755F5] text-white'
-                    : 'text-[var(--color-text-muted)] hover:text-white'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 {mode}
@@ -90,7 +90,7 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Paste or type your agent prompt..."
-          className="w-full rounded-xl bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[#8755F5] focus:outline-none px-3.5 py-2.5 text-[13px] resize-none"
+          className="w-full rounded-xl bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[var(--color-primary)] px-3.5 py-2.5 text-[13px] resize-none"
         />
 
         {/* Sliders */}
@@ -143,7 +143,7 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
             >
               <div className="flex justify-between text-[11px]">
                 <span className="text-[var(--color-text-muted)]">{ctrl.label}</span>
-                <span className="font-mono font-semibold text-[#A36AFF]">
+                <span className="font-mono font-semibold text-[var(--color-primary-secondary)]">
                   {ctrl.value.toLocaleString()}
                 </span>
               </div>
@@ -155,7 +155,7 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
                 value={ctrl.value}
                 onChange={(e) => ctrl.onChange(Number(e.target.value))}
                 aria-label={ctrl.label}
-                className="w-full accent-[#8755F5] cursor-pointer"
+                className="w-full accent-[var(--color-primary)] cursor-pointer"
               />
             </div>
           ))}
@@ -172,13 +172,13 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
         </div>
         <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)]">
           <div className="text-[11px] text-[var(--color-text-muted)]">Total Input</div>
-          <div className="font-mono text-[18px] font-semibold mt-0.5 text-[#438FEA]">
+          <div className="font-mono text-[18px] font-semibold mt-0.5 text-[var(--color-accent-blue)]">
             {breakdown.totalInputTokens.toLocaleString()}
           </div>
         </div>
         <div className="p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)]">
           <div className="text-[11px] text-[var(--color-text-muted)]">Total Output</div>
-          <div className="font-mono text-[18px] font-semibold mt-0.5 text-[#A36AFF]">
+          <div className="font-mono text-[18px] font-semibold mt-0.5 text-[var(--color-primary-secondary)]">
             {breakdown.totalOutputTokens.toLocaleString()}
           </div>
         </div>
@@ -207,7 +207,7 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#A36AFF]" />
+            <Sparkles className="w-4 h-4 text-[var(--color-primary-secondary)]" />
             Round-by-Round Compounding Breakdown
           </h3>
           <div className="overflow-x-auto">
@@ -225,13 +225,13 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
                 {breakdown.rounds.map((r) => (
                   <tr key={r.step}>
                     <td className="py-2 px-2">#{r.step}</td>
-                    <td className="py-2 px-2 text-[#438FEA]">{r.inputTokens.toLocaleString()}</td>
-                    <td className="py-2 px-2 text-[#A36AFF]">{r.outputTokens.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-[var(--color-accent-blue)]">{r.inputTokens.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-[var(--color-primary-secondary)]">{r.outputTokens.toLocaleString()}</td>
                     <td className="py-2 px-2">{r.cumulativeTokens.toLocaleString()}</td>
                     <td className="py-2 px-2">
                       <div className="h-2 rounded-full bg-[var(--color-input)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#8755F5] to-[#438FEA]"
+                          className="h-full rounded-full bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent-blue)]"
                           style={{ width: `${Math.round((r.cumulativeTokens / maxCumulative) * 100)}%` }}
                         />
                       </div>
@@ -245,7 +245,7 @@ export const TokenEstimator: React.FC<TokenEstimatorProps> = ({
 
         <div className="lg:col-span-4 p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
-            <Lightbulb className="w-4 h-4 text-[#F4B740]" />
+            <Lightbulb className="w-4 h-4 text-[var(--color-cooldown)]" />
             Optimization Tips
           </h3>
           <ul className="space-y-2 text-[12px] text-[var(--color-text-muted)]">

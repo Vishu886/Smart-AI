@@ -116,7 +116,7 @@ export const ChatView: React.FC = () => {
             /* Empty State */
             <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center space-y-5">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[12px]">
-                <span className="w-2 h-2 rounded-full bg-[#16C784]" />
+                <span className="w-2 h-2 rounded-full bg-[var(--color-ready)]" />
                 <span>
                   {readyCount}/{agents.length} Agents Ready • {freeCount} Free/CLI
                 </span>
@@ -124,7 +124,7 @@ export const ChatView: React.FC = () => {
 
               <div>
                 <h1 className="text-[26px] font-semibold tracking-tight flex items-center justify-center gap-2">
-                  <Sparkles className="w-6 h-6 text-[#A36AFF]" />
+                  <Sparkles className="w-6 h-6 text-[var(--color-primary-secondary)]" />
                   {greeting()}, {userName}.
                 </h1>
                 <p className="text-[13px] text-[var(--color-text-muted)] mt-1">
@@ -169,11 +169,11 @@ export const ChatView: React.FC = () => {
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-2 font-medium">
-                              <span className={`w-2 h-2 rounded-full ${msg.failed ? 'bg-[#F05868]' : 'bg-[#16C784]'}`} />
+                              <span className={`w-2 h-2 rounded-full ${msg.failed ? 'bg-[var(--color-limit)]' : 'bg-[var(--color-ready)]'}`} />
                               {msg.orchestration.summary}
                             </span>
                             {msg.orchestration.model && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[11px]">
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border border-[var(--color-primary)]/40 font-mono text-[11px]">
                                 Model: {msg.orchestration.model}
                               </span>
                             )}
@@ -190,7 +190,7 @@ export const ChatView: React.FC = () => {
                         </div>
 
                         {msg.orchestration.note && (
-                          <div className="font-mono text-[11px] text-[#438FEA]">
+                          <div className="font-mono text-[11px] text-[var(--color-accent-blue)]">
                             {msg.orchestration.note}
                           </div>
                         )}
@@ -223,7 +223,7 @@ export const ChatView: React.FC = () => {
                     <div className="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
                       <button
                         onClick={() => handleCopy(msg.content)}
-                        className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
                         Copy
@@ -232,7 +232,7 @@ export const ChatView: React.FC = () => {
                         <button
                           onClick={() => regenerateAnswer(routeMode)}
                           title="Ask again. This answer is replaced."
-                          className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer"
                         >
                           <RefreshCw className="w-3 h-3" />
                           Regenerate
@@ -241,7 +241,7 @@ export const ChatView: React.FC = () => {
                       <button
                         onClick={() => setComposerText(activeThread.messages[msgIdx - 1]?.content ?? '')}
                         title="Put the question back into the box"
-                        className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         Edit
@@ -254,14 +254,14 @@ export const ChatView: React.FC = () => {
               {/* Live In-Progress Status + Activity Feed */}
               {live && (
                 <div className="space-y-2.5">
-                  <div className="px-3.5 py-2.5 rounded-xl bg-[var(--color-card)] border border-[#8755F5]/60 font-mono text-[12px] flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-[#E2E8F0]">
-                      <span className="w-2 h-2 rounded-full bg-[#F4B740] animate-pulse" />
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-primary)]/60 font-mono text-[12px] flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[var(--color-text-primary)]">
+                      <span className="w-2 h-2 rounded-full bg-[var(--color-cooldown)] animate-pulse" />
                       {live.currentAction}
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="text-[var(--color-text-muted)] text-[11px]">{live.elapsedSec > 0 && `${live.elapsedSec}s`}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 text-[11px]">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border border-[var(--color-primary)]/40 text-[11px]">
                         Model: {live.modelLabel}
                       </span>
                     </div>
@@ -270,7 +270,7 @@ export const ChatView: React.FC = () => {
                   <AgentActivityFeed steps={live.activitySteps} isStreaming={true} />
 
                   {live.streamingText && (
-                    <div className="p-3.5 rounded-xl bg-[var(--color-card)]/60 border border-[var(--color-border-subtle)] font-sans text-[13px] text-[#E2E8F0] whitespace-pre-wrap">
+                    <div className="p-3.5 rounded-xl bg-[var(--color-card)]/60 border border-[var(--color-border-subtle)] font-sans text-[13px] text-[var(--color-text-primary)] whitespace-pre-wrap">
                       {live.streamingText}
                     </div>
                   )}
@@ -287,7 +287,7 @@ export const ChatView: React.FC = () => {
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] space-y-2">
                 <div className="flex items-center justify-between text-[12px]">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-[#231B42] text-[#A36AFF] font-medium">
+                    <span className="px-2 py-0.5 rounded bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] font-medium">
                       Project
                     </span>
                     <span className="text-[var(--color-text-muted)]">Project folder</span>
@@ -295,7 +295,7 @@ export const ChatView: React.FC = () => {
                   <button
                     onClick={() => setFolderExpanded(false)}
                     aria-label="Collapse project folder"
-                    className="text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+                    className="text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
                   >
                     <ChevronUp className="w-4 h-4" />
                   </button>
@@ -308,7 +308,7 @@ export const ChatView: React.FC = () => {
                       onChange={(e) => setFolderPath(e.target.value)}
                       placeholder="No folder selected (optional)"
                       aria-label="Project folder path"
-                      className="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+                      className="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
                     />
                     {folderPath && (
                       <button
@@ -319,7 +319,7 @@ export const ChatView: React.FC = () => {
                         }}
                         title="Clear folder location"
                         aria-label="Clear folder location"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--color-text-muted)] hover:text-[var(--color-limit)] cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -335,7 +335,7 @@ export const ChatView: React.FC = () => {
                     title="Pin current project folder to sidebar"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
                   >
-                    <Pin className="w-3.5 h-3.5 text-[#A36AFF]" />
+                    <Pin className="w-3.5 h-3.5 text-[var(--color-primary-secondary)]" />
                     Pin
                   </button>
                 </div>
@@ -343,7 +343,7 @@ export const ChatView: React.FC = () => {
             ) : (
               <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] text-[12px]">
                 <div className="flex items-center gap-2 font-mono">
-                  <span className="px-2 py-0.5 rounded bg-[#231B42] text-[#A36AFF] font-sans">Project</span>
+                  <span className="px-2 py-0.5 rounded bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] font-sans">Project</span>
                   <span>{folderPath || 'No folder selected'}</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -354,14 +354,14 @@ export const ChatView: React.FC = () => {
                         setFolderPath('');
                         showToast('Cleared project folder');
                       }}
-                      className="text-[var(--color-text-muted)] hover:text-[#F05868] text-[11px] cursor-pointer"
+                      className="text-[var(--color-text-muted)] hover:text-[var(--color-limit)] text-[11px] cursor-pointer"
                     >
                       Clear
                     </button>
                   )}
                   <button
                     onClick={() => setFolderExpanded(true)}
-                    className="text-[#A36AFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-[var(--color-primary-secondary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     Change
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -382,7 +382,7 @@ export const ChatView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setComposerText((prev) => `${prev} @filesystem `)}
-                  className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
                   aria-label="Attach context"
                 >
                   <Plus className="w-4 h-4" />
@@ -406,7 +406,7 @@ export const ChatView: React.FC = () => {
                 {composerText.trim().length > 0 && (
                   <>
                     <span
-                      className="px-2 py-0.5 rounded-full font-mono text-[10px] border bg-[#231B42] text-[#A36AFF] border-[#8755F5]/40"
+                      className="px-2 py-0.5 rounded-full font-mono text-[10px] border bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]/40"
                       title={`${liveTier.agentRole} (${liveTier.effortLevel}): ${liveTier.reason}`}
                     >
                       {liveTier.tier} • {liveTier.effortLevel}
@@ -414,10 +414,10 @@ export const ChatView: React.FC = () => {
                     <span
                       className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
                       livePromptEstimate.costTier === 'low'
-                        ? 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30'
+                        ? 'bg-[var(--color-ready-bg)] text-[var(--color-ready)] border-[var(--color-ready)]/30'
                         : livePromptEstimate.costTier === 'medium'
-                        ? 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/30'
-                        : 'bg-[#2E151E] text-[#F05868] border-[#F05868]/30'
+                        ? 'bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border-[var(--color-cooldown)]/30'
+                        : 'bg-[var(--color-limit-bg)] text-[var(--color-limit)] border-[var(--color-limit)]/30'
                     }`}
                     title={livePromptEstimate.tips[0]}
                   >
@@ -429,7 +429,7 @@ export const ChatView: React.FC = () => {
                 {liveChatStatus ? (
                   <button
                     onClick={stopChat}
-                    className="h-8 px-3 rounded-lg bg-[#2E151E] hover:bg-[#F05868]/30 text-[#F05868] border border-[#F05868]/40 flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
+                    className="h-8 px-3 rounded-lg bg-[var(--color-limit-bg)] hover:bg-[var(--color-limit)]/30 text-[var(--color-limit)] border border-[var(--color-limit)]/40 flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
                   >
                     <Square className="w-3 h-3" />
                     {live ? 'Stop' : 'Stop the other chat'}
@@ -438,7 +438,7 @@ export const ChatView: React.FC = () => {
                   <button
                     onClick={handleSend}
                     disabled={!composerText.trim()}
-                    className="w-8 h-8 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white flex items-center justify-center cursor-pointer"
                     aria-label="Send message"
                   >
                     <ArrowUp className="w-4 h-4" />
@@ -469,10 +469,10 @@ export const ChatView: React.FC = () => {
                   : 'UNAVAILABLE';
               const statusColor =
                 ag.status === 'READY'
-                  ? 'text-[#16C784]'
+                  ? 'text-[var(--color-ready)]'
                   : ag.status === 'COOLDOWN'
-                  ? 'text-[#F4B740]'
-                  : 'text-[#77849C]';
+                  ? 'text-[var(--color-cooldown)]'
+                  : 'text-[var(--color-disabled)]';
 
               const rightMetric = ag.status === 'DISABLED' ? 'Off' : ag.tier === 'PAID' ? 'Paid' : ag.status === 'READY' ? quotaText(ag) : '';
 
@@ -504,7 +504,7 @@ export const ChatView: React.FC = () => {
             </div>
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
               <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>
-              <div className="text-[12px] font-semibold text-[#16C784]" title={tokens.unknown ? `${tokens.unknown} requests did not report their tokens` : undefined}>
+              <div className="text-[12px] font-semibold text-[var(--color-ready)]" title={tokens.unknown ? `${tokens.unknown} requests did not report their tokens` : undefined}>
                 {tokens.total.toLocaleString()}
                 {tokens.unknown > 0 && '+'}
               </div>

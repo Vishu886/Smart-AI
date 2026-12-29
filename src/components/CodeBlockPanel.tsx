@@ -28,17 +28,17 @@ function highlightLine(line: string): React.ReactNode[] {
       parts.push(line.slice(lastIdx, match.index));
     }
     const tok = match[0];
-    let cls = 'text-[#E2E8F0]';
+    let cls = 'text-[var(--color-text-primary)]';
     if (tok.startsWith('//') || tok.startsWith('#')) {
-      cls = 'text-[#64748B] italic';
+      cls = 'text-[var(--color-disabled)] italic';
     } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) {
-      cls = 'text-[#16C784]';
+      cls = 'text-[var(--color-ready)]';
     } else if (/^\d/.test(tok)) {
-      cls = 'text-[#F4B740]';
+      cls = 'text-[var(--color-cooldown)]';
     } else if (KEYWORDS.has(tok)) {
-      cls = 'text-[#A36AFF] font-medium';
+      cls = 'text-[var(--color-primary-secondary)] font-medium';
     } else if (/^[A-Z]/.test(tok)) {
-      cls = 'text-[#438FEA]';
+      cls = 'text-[var(--color-accent-blue)]';
     }
     parts.push(
       <span key={`${match.index}-${tok}`} className={cls}>
@@ -126,26 +126,26 @@ export const CodeBlockPanel: React.FC<CodeBlockPanelProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-[#0B1120] border border-[var(--color-border-hairline)] overflow-hidden my-2">
+    <div className="always-dark rounded-xl bg-[var(--color-canvas)] border border-[var(--color-border-hairline)] overflow-hidden my-2">
       {/* Code Container Header */}
-      <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)] bg-[#111827] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
+      <div className="px-3.5 py-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-sidebar)] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
         <div className="flex items-center gap-2">
-          <Code2 className="w-3.5 h-3.5 text-[#A36AFF]" />
-          <span className="text-[#E2E8F0] font-medium">{filename || language}</span>
+          <Code2 className="w-3.5 h-3.5 text-[var(--color-primary-secondary)]" />
+          <span className="text-[var(--color-text-primary)] font-medium">{filename || language}</span>
           {filename && (
-            <span className="px-1.5 py-0.5 rounded bg-[#231B42] text-[#A36AFF] text-[10px]">
+            <span className="px-1.5 py-0.5 rounded bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] text-[10px]">
               {language}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="flex items-center p-0.5 rounded-md bg-[#080D19] border border-[#1E293B]">
+          <div className="flex items-center p-0.5 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border-subtle)]">
             <button
               type="button"
               onClick={() => setMode('view')}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] cursor-pointer ${
-                mode === 'view' ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)] hover:text-white'
+                mode === 'view' ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               <Eye className="w-3 h-3" />
@@ -155,7 +155,7 @@ export const CodeBlockPanel: React.FC<CodeBlockPanelProps> = ({
               type="button"
               onClick={() => setMode('edit')}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] cursor-pointer ${
-                mode === 'edit' ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)] hover:text-white'
+                mode === 'edit' ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               <Edit3 className="w-3 h-3" />
@@ -166,16 +166,16 @@ export const CodeBlockPanel: React.FC<CodeBlockPanelProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
-            {copied ? <Check className="w-3 h-3 text-[#16C784]" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-[var(--color-ready)]" /> : <Copy className="w-3 h-3" />}
             Copy
           </button>
           <button
             type="button"
             onClick={handleDownload}
             title="Download code file"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             <Download className="w-3 h-3" />
           </button>
@@ -190,18 +190,18 @@ export const CodeBlockPanel: React.FC<CodeBlockPanelProps> = ({
           rows={Math.min(18, Math.max(4, lines.length))}
           spellCheck={false}
           aria-label="Code Editor"
-          className="w-full p-3.5 bg-[#080D19] font-mono text-[12px] leading-relaxed text-[#E2E8F0] focus:outline-none resize-y"
+          className="w-full p-3.5 bg-[var(--color-canvas)] font-mono text-[12px] leading-relaxed text-[var(--color-text-primary)] resize-y"
         />
       ) : (
         <div className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed">
           <table className="w-full border-collapse">
             <tbody>
               {lines.map((line, i) => (
-                <tr key={i} className="hover:bg-white/[0.02]">
-                  <td className="select-none pr-3 text-right text-[#475569] w-8 align-top tabular-nums">
+                <tr key={i} className="hover:bg-[var(--color-elevated)]/40">
+                  <td className="select-none pr-3 text-right text-[var(--color-disabled)] w-8 align-top tabular-nums">
                     {i + 1}
                   </td>
-                  <td className="whitespace-pre text-[#E2E8F0]">{highlightLine(line)}</td>
+                  <td className="whitespace-pre text-[var(--color-text-primary)]">{highlightLine(line)}</td>
                 </tr>
               ))}
             </tbody>

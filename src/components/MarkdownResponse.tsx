@@ -17,20 +17,20 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={match.index}
-          className="px-1.5 py-0.5 rounded bg-[#19243A] text-[#A36AFF] font-mono text-[12px]"
+          className="px-1.5 py-0.5 rounded bg-[var(--color-elevated)] text-[var(--color-primary-secondary)] font-mono text-[12px]"
         >
           {tok.slice(1, -1)}
         </code>
       );
     } else if (tok.startsWith('**')) {
       parts.push(
-        <strong key={match.index} className="font-semibold text-white">
+        <strong key={match.index} className="font-semibold text-[var(--color-text-primary)]">
           {tok.slice(2, -2)}
         </strong>
       );
     } else if (tok.startsWith('*')) {
       parts.push(
-        <em key={match.index} className="italic text-[#CBD5E1]">
+        <em key={match.index} className="italic text-[var(--color-text-primary)]">
           {tok.slice(1, -1)}
         </em>
       );
@@ -76,7 +76,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
       elements.push(
         <div key={`${keyPrefix}-tbl-${i}`} className="overflow-x-auto my-2 rounded-lg border border-[var(--color-border-subtle)]">
           <table className="w-full text-left border-collapse text-[12px]">
-            <thead className="bg-[#111827] text-[var(--color-text-muted)]">
+            <thead className="bg-[var(--color-sidebar)] text-[var(--color-text-muted)]">
               <tr>
                 {headerCells.map((h, idx) => (
                   <th key={idx} className="py-2 px-3 font-semibold border-b border-[var(--color-border-subtle)]">
@@ -89,7 +89,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
               {rows.map((r, rIdx) => (
                 <tr key={rIdx}>
                   {r.map((cell, cIdx) => (
-                    <td key={cIdx} className="py-2 px-3 text-[#E2E8F0]">
+                    <td key={cIdx} className="py-2 px-3 text-[var(--color-text-primary)]">
                       {renderInlineMarkdown(cell)}
                     </td>
                   ))}
@@ -105,7 +105,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
     // Headings
     if (line.startsWith('### ')) {
       elements.push(
-        <h3 key={`${keyPrefix}-h3-${i}`} className="text-[14px] font-semibold text-white mt-3 mb-1">
+        <h3 key={`${keyPrefix}-h3-${i}`} className="text-[14px] font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
           {renderInlineMarkdown(line.slice(4))}
         </h3>
       );
@@ -114,7 +114,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
     }
     if (line.startsWith('## ')) {
       elements.push(
-        <h2 key={`${keyPrefix}-h2-${i}`} className="text-[15px] font-semibold text-white mt-3 mb-1">
+        <h2 key={`${keyPrefix}-h2-${i}`} className="text-[15px] font-semibold text-[var(--color-text-primary)] mt-3 mb-1">
           {renderInlineMarkdown(line.slice(3))}
         </h2>
       );
@@ -123,7 +123,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
     }
     if (line.startsWith('# ')) {
       elements.push(
-        <h1 key={`${keyPrefix}-h1-${i}`} className="text-[17px] font-semibold text-white mt-2 mb-1.5">
+        <h1 key={`${keyPrefix}-h1-${i}`} className="text-[17px] font-semibold text-[var(--color-text-primary)] mt-2 mb-1.5">
           {renderInlineMarkdown(line.slice(2))}
         </h1>
       );
@@ -139,7 +139,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
         i++;
       }
       elements.push(
-        <ul key={`${keyPrefix}-ul-${i}`} className="list-disc pl-5 space-y-1 my-1.5 text-[#E2E8F0]">
+        <ul key={`${keyPrefix}-ul-${i}`} className="list-disc pl-5 space-y-1 my-1.5 text-[var(--color-text-primary)]">
           {listItems.map((item, idx) => (
             <li key={idx}>{renderInlineMarkdown(item)}</li>
           ))}
@@ -154,7 +154,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
         i++;
       }
       elements.push(
-        <ol key={`${keyPrefix}-ol-${i}`} className="list-decimal pl-5 space-y-1 my-1.5 text-[#E2E8F0]">
+        <ol key={`${keyPrefix}-ol-${i}`} className="list-decimal pl-5 space-y-1 my-1.5 text-[var(--color-text-primary)]">
           {listItems.map((item, idx) => (
             <li key={idx}>{renderInlineMarkdown(item)}</li>
           ))}
@@ -169,7 +169,7 @@ function renderProseSegment(segment: string, keyPrefix: string): React.ReactNode
     }
 
     elements.push(
-      <p key={`${keyPrefix}-p-${i}`} className="text-[13px] leading-relaxed text-[#E2E8F0] my-1">
+      <p key={`${keyPrefix}-p-${i}`} className="text-[13px] leading-relaxed text-[var(--color-text-primary)] my-1">
         {renderInlineMarkdown(line)}
       </p>
     );

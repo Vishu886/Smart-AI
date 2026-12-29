@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { AppMode, NavView } from '../types/orchestrator';
 import type { Settings } from '../core/savedState';
-import { applySavedCustomTheme } from '../utils/customTheme';
+import { applySavedTypography, applyTheme } from '../utils/customTheme';
 import { setDemo } from '../utils/realBridge';
 
 export function useSettings(initial: Settings, showToast: (msg: string) => void) {
@@ -17,11 +17,9 @@ export function useSettings(initial: Settings, showToast: (msg: string) => void)
     showToast(mode === 'LIVE' ? 'LIVE: your AIs answer' : 'DEMO: nothing leaves the app');
   };
 
-  useEffect(applySavedCustomTheme, []);
-  useEffect(() => {
-    document.documentElement.classList.toggle('light', settings.theme === 'light');
-    document.documentElement.classList.toggle('dark', settings.theme !== 'light');
-  }, [settings.theme]);
+  useEffect(applySavedTypography, []);
+  // Before the first paint, or a light app would start with a dark flash.
+  useLayoutEffect(() => applyTheme(settings.theme), [settings.theme]);
 
   return {
     settings,

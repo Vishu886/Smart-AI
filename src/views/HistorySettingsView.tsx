@@ -26,19 +26,19 @@ export const HistoryView: React.FC = () => {
               openTask(task.id);
               setActiveView('tasks');
             }}
-            className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] hover:border-[#8755F5]/60 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] hover:border-[var(--color-primary)]/60 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
                 <TaskStatusIcon status={task.status} />
                 <span className="text-[14px] font-semibold">{task.title}</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] text-[11px] font-medium">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] text-[11px] font-medium">
                   {task.agentSummary}
                 </span>
-                {task.demo && <span className="text-[11px] text-[#F4B740]">demo</span>}
+                {task.demo && <span className="text-[11px] text-[var(--color-cooldown)]">demo</span>}
               </div>
               <p className="text-[12px] text-[var(--color-text-muted)] line-clamp-3">{task.prompt}</p>
-              {task.errorReason && <p className="text-[12px] text-[#F4B740]">{task.status}: {task.errorReason}</p>}
+              {task.errorReason && <p className="text-[12px] text-[var(--color-cooldown)]">{task.status}: {task.errorReason}</p>}
             </div>
 
             <div className="flex items-center gap-4 font-mono text-[11px] text-[var(--color-text-muted)] shrink-0">
@@ -87,7 +87,7 @@ const Switch: React.FC<{ label: string; hint: string; checked: boolean; onChange
       <span className="block text-[12px]">{label}</span>
       <span className="block text-[11px] text-[var(--color-text-muted)] mt-0.5">{hint}</span>
     </span>
-    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-[#8755F5] w-4 h-4 shrink-0 cursor-pointer" />
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-[var(--color-primary)] w-4 h-4 shrink-0 cursor-pointer" />
   </label>
 );
 
@@ -104,7 +104,7 @@ export const SettingsView: React.FC = () => {
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#A36AFF]" />
+          <ShieldCheck className="w-4 h-4 text-[var(--color-primary-secondary)]" />
           Routing, Limits & Permissions
         </h3>
 
@@ -156,7 +156,7 @@ export const SettingsView: React.FC = () => {
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-[#16C784]" />
+          <Cpu className="w-4 h-4 text-[var(--color-ready)]" />
           Mode
         </h3>
         <p className="text-[12px] text-[var(--color-text-muted)]">LIVE asks your real AIs. DEMO shows made-up answers and sends nothing.</p>
@@ -167,7 +167,7 @@ export const SettingsView: React.FC = () => {
               onClick={() => setAppMode(mode)}
               className={`px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
                 appMode === mode
-                  ? 'bg-[#8755F5] text-white border-[#A36AFF]'
+                  ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary-secondary)]'
                   : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
               }`}
             >

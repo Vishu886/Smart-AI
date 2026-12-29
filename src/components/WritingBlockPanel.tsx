@@ -83,25 +83,25 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
       }`}
     >
       {/* Document Header */}
-      <div className="px-3.5 py-2.5 border-b border-[var(--color-border-subtle)] bg-[#111827] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3.5 py-2.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-sidebar)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <FileText className="w-4 h-4 text-[#A36AFF] shrink-0" />
+          <FileText className="w-4 h-4 text-[var(--color-primary-secondary)] shrink-0" />
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Document Title"
-            className="bg-transparent text-[13px] font-semibold text-white focus:outline-none border-b border-transparent focus:border-[#8755F5] truncate min-w-[140px] flex-1"
+            className="bg-transparent text-[13px] font-semibold text-[var(--color-text-primary)] border-b border-transparent focus:border-[var(--color-primary)] truncate min-w-[140px] flex-1"
           />
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="flex items-center p-0.5 rounded-md bg-[#080D19] border border-[#1E293B]">
+          <div className="flex items-center p-0.5 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border-subtle)]">
             <button
               type="button"
               onClick={() => setMode('preview')}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                mode === 'preview' ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)] hover:text-white'
+                mode === 'preview' ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               <Eye className="w-3 h-3" />
@@ -111,7 +111,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
               type="button"
               onClick={() => setMode('edit')}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                mode === 'edit' ? 'bg-[#8755F5] text-white' : 'text-[var(--color-text-muted)] hover:text-white'
+                mode === 'edit' ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               <Edit3 className="w-3 h-3" />
@@ -122,9 +122,9 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[11px] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
-            {copied ? <Check className="w-3 h-3 text-[#16C784]" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-[var(--color-ready)]" /> : <Copy className="w-3 h-3" />}
             Copy
           </button>
 
@@ -132,7 +132,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
             type="button"
             onClick={() => handleExport('md')}
             title="Export as Markdown (.md)"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[11px] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             <Download className="w-3 h-3" />
             .md
@@ -142,7 +142,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
             type="button"
             onClick={() => handleExport('txt')}
             title="Export as Plain Text (.txt)"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[11px] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             .txt
           </button>
@@ -151,7 +151,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
             type="button"
             onClick={() => setExpanded((e) => !e)}
             aria-label={expanded ? 'Minimize document' : 'Expand document'}
-            className="p-1 rounded bg-[#19243A] hover:bg-[#282C45] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+            className="p-1 rounded bg-[var(--color-elevated)] hover:bg-[var(--color-input)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
@@ -160,7 +160,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
 
       {/* Formatting Toolbar (in Edit mode) */}
       {mode === 'edit' && (
-        <div className="px-3.5 py-1.5 border-b border-[var(--color-border-subtle)] bg-[#0F172A] flex flex-wrap items-center gap-1">
+        <div className="px-3.5 py-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-elevated)] flex flex-wrap items-center gap-1">
           {[
             { label: 'H1', icon: Heading1, action: () => insertFormatting('# ') },
             { label: 'H2', icon: Heading2, action: () => insertFormatting('## ') },
@@ -181,7 +181,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
                 type="button"
                 onClick={tool.action}
                 title={tool.label}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-[#19243A] text-[11px] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-[var(--color-elevated)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{tool.label}</span>
@@ -200,7 +200,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
             onChange={(e) => setContent(e.target.value)}
             rows={expanded ? 22 : 12}
             aria-label="Document Content Editor"
-            className="w-full bg-transparent text-[13px] leading-relaxed text-[#E2E8F0] focus:outline-none resize-y"
+            className="w-full bg-transparent text-[13px] leading-relaxed text-[var(--color-text-primary)] resize-y"
           />
         ) : (
           <RichMarkdownBody content={content} onToast={onToast} />

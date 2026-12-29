@@ -9,8 +9,8 @@ import type { AIAgent } from '../types/orchestrator';
 
 const BUTTON =
   'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer disabled:opacity-50';
-const PRIMARY = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer disabled:opacity-50';
-const FIELD = 'px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none';
+const PRIMARY = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer disabled:opacity-50';
+const FIELD = 'px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[var(--color-primary)]';
 
 const canUseKey = (id: string) => KEY_PROVIDERS.some((p) => p.agentId === id);
 
@@ -31,10 +31,10 @@ const KeyForm: React.FC<{ agentId: string; onClose: () => void }> = ({ agentId: 
   };
 
   return (
-    <form onSubmit={submit} className="p-4 rounded-xl bg-[var(--color-card)] border border-[#8755F5] space-y-3">
+    <form onSubmit={submit} className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-primary)] space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-[14px] font-semibold">Add an API key</h3>
-        <button type="button" onClick={onClose} className="text-[12px] text-[var(--color-text-muted)] hover:text-white cursor-pointer">
+        <button type="button" onClick={onClose} className="text-[12px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer">
           Cancel
         </button>
       </div>
@@ -107,7 +107,7 @@ export const AccountsView: React.FC = () => {
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
           <button onClick={syncLocalEnvironment} className={BUTTON}>
-            <RefreshCw className="w-3.5 h-3.5 text-[#16C784]" />
+            <RefreshCw className="w-3.5 h-3.5 text-[var(--color-ready)]" />
             Sync Real CLIs
           </button>
           <button onClick={() => setKeyFor(KEY_PROVIDERS[0].agentId)} className={PRIMARY}>
@@ -118,7 +118,7 @@ export const AccountsView: React.FC = () => {
       </div>
 
       {oldKeysLeft > 0 && (
-        <div role="status" className="p-4 rounded-xl bg-[var(--color-card)] border border-[#F4B740] flex flex-wrap items-center justify-between gap-3">
+        <div role="status" className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-cooldown)] flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12px] flex-1 min-w-[240px]">
             An earlier version saved {oldKeysLeft === 1 ? 'an API key' : `${oldKeysLeft} API keys`} as plain text, and this
             computer has no encrypted store to move {oldKeysLeft === 1 ? 'it' : 'them'} to. You can erase the old copy. The
@@ -195,21 +195,21 @@ export const AccountsView: React.FC = () => {
                     <td className="py-2.5 px-3 font-mono">{acct.label}</td>
                     <td className="py-2.5 px-3 text-[var(--color-text-muted)] font-mono text-[11px]">{acct.providerId}</td>
                     <td className="py-2.5 px-3">{isKey ? 'API key' : `Sign-in of the tool${acct.planLabel ? ` • ${acct.planLabel}` : ''}`}</td>
-                    <td className={`py-2.5 px-3 ${missing ? 'text-[#F4B740]' : 'text-[#16C784]'}`}>{missing ? 'Key has to be entered again' : isKey ? 'Saved' : 'Found'}</td>
+                    <td className={`py-2.5 px-3 ${missing ? 'text-[var(--color-cooldown)]' : 'text-[var(--color-ready)]'}`}>{missing ? 'Key has to be entered again' : isKey ? 'Saved' : 'Found'}</td>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center gap-3 text-[11px]">
                         {isKey && !missing && (
-                          <button onClick={() => testAccount(acct.id)} className="text-[#A36AFF] hover:underline cursor-pointer">
+                          <button onClick={() => testAccount(acct.id)} className="text-[var(--color-primary-secondary)] hover:underline cursor-pointer">
                             Test
                           </button>
                         )}
                         {missing && canUseKey(acct.providerId) && (
-                          <button onClick={() => setKeyFor(acct.providerId)} className="text-[#A36AFF] hover:underline cursor-pointer">
+                          <button onClick={() => setKeyFor(acct.providerId)} className="text-[var(--color-primary-secondary)] hover:underline cursor-pointer">
                             Enter key
                           </button>
                         )}
                         {isKey && (
-                          <button onClick={() => removeAccount(acct.id)} className="text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer">
+                          <button onClick={() => removeAccount(acct.id)} className="text-[var(--color-text-muted)] hover:text-[var(--color-limit)] cursor-pointer">
                             Remove
                           </button>
                         )}

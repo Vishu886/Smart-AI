@@ -58,7 +58,7 @@ const ComposerDropdown: React.FC<{
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
         className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border text-[12px] transition-colors cursor-pointer ${
-          open ? 'border-[#8755F5]' : 'border-[var(--color-border-hairline)]'
+          open ? 'border-[var(--color-primary)]' : 'border-[var(--color-border-hairline)]'
         }`}
       >
         <span className="flex items-center gap-1.5">
@@ -92,12 +92,12 @@ const ComposerDropdown: React.FC<{
                 }}
                 className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-[12px] transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#8755F5]/20 text-[#A36AFF] font-medium'
+                    ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary-secondary)] font-medium'
                     : 'text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)]'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {active && <Check className="w-3.5 h-3.5 shrink-0 text-[#A36AFF]" />}
+                {active && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary-secondary)]" />}
               </button>
             );
           })}
@@ -152,8 +152,8 @@ export const TasksRoutingView: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-semibold">Task Composer</span>
             <span className="text-[11px] text-[var(--color-text-muted)]">
-              Type <code className="text-[#A36AFF]">@</code> for MCPs/files •{' '}
-              <code className="text-[#A36AFF]">/</code> for Plugins
+              Type <code className="text-[var(--color-primary-secondary)]">@</code> for MCPs/files •{' '}
+              <code className="text-[var(--color-primary-secondary)]">/</code> for Plugins
             </span>
           </div>
         </div>
@@ -168,12 +168,12 @@ export const TasksRoutingView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="truncate">Context: {activeFolder || 'No folder selected'}</span>
-            <FolderButton label="Change" className="text-[#A36AFF] bg-transparent hover:underline cursor-pointer shrink-0" />
+            <FolderButton label="Change" className="text-[var(--color-primary-secondary)] bg-transparent hover:underline cursor-pointer shrink-0" />
             {activeFolder && (
               <button
                 type="button"
                 onClick={() => setActiveFolder('')}
-                className="hover:text-[#F05868] cursor-pointer shrink-0"
+                className="hover:text-[var(--color-limit)] cursor-pointer shrink-0"
               >
                 Clear
               </button>
@@ -222,7 +222,7 @@ export const TasksRoutingView: React.FC = () => {
             {isExecuting ? (
               <button
                 onClick={stopTask}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2E151E] hover:bg-[#F05868]/30 text-[#F05868] border border-[#F05868]/40 text-[12px] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-limit-bg)] hover:bg-[var(--color-limit)]/30 text-[var(--color-limit)] border border-[var(--color-limit)]/40 text-[12px] font-medium transition-colors cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5" />
                 Stop
@@ -231,7 +231,7 @@ export const TasksRoutingView: React.FC = () => {
               <button
                 disabled={!prompt.trim()}
                 onClick={run}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white text-[12px] font-medium transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 Assign & Run
@@ -245,10 +245,10 @@ export const TasksRoutingView: React.FC = () => {
       <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-[#A36AFF]" />
+            <GitBranch className="w-4 h-4 text-[var(--color-primary-secondary)]" />
             Plan
           </h3>
-          <span className="font-mono text-[12px] text-[#16C784]">
+          <span className="font-mono text-[12px] text-[var(--color-ready)]">
             {activeRoutePlan.length === 0
               ? 'No route planned'
               : `${activeRoutePlan.length} ${activeRoutePlan.length === 1 ? 'step' : 'steps'} planned`}
@@ -282,11 +282,11 @@ export const TasksRoutingView: React.FC = () => {
                     {row.agentId} ({row.accountLabel})
                   </td>
                   <td className="py-2.5 px-3">
-                    <span className="px-2 py-0.5 rounded-md bg-[#15253E] text-[#438FEA] border border-[#438FEA]/30 text-[11px] font-mono">
+                    <span className="px-2 py-0.5 rounded-md bg-[var(--color-accent-blue-bg)] text-[var(--color-accent-blue)] border border-[var(--color-accent-blue)]/30 text-[11px] font-mono">
                       {row.skillMatch}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-[#16C784]">{row.quotaLeft}</td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--color-ready)]">{row.quotaLeft}</td>
                   <td className="py-2.5 px-3 text-[var(--color-text-muted)]">{row.reason}</td>
                 </tr>
               ))
@@ -300,10 +300,10 @@ export const TasksRoutingView: React.FC = () => {
       <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-[#16C784]" />
+            <Terminal className="w-4 h-4 text-[var(--color-ready)]" />
             Log
           </h3>
-          <span className="font-mono text-[11px] text-[#16C784]">
+          <span className="font-mono text-[11px] text-[var(--color-ready)]">
             {isExecuting
               ? 'Running...'
               : traceLogs.length > 0
@@ -312,26 +312,26 @@ export const TasksRoutingView: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-[#080D19] border border-[var(--color-border-subtle)] font-mono text-[12px] space-y-1.5">
+        <div className="p-3.5 rounded-xl bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] font-mono text-[12px] space-y-1.5">
           {traceLogs.length === 0 ? (
-            <div className="text-[#77849C]">Waiting for task execution...</div>
+            <div className="text-[var(--color-disabled)]">Waiting for task execution...</div>
           ) : (
             traceLogs.map((log) => {
             const dotColor =
               log.type === 'planner'
-                ? 'text-[#A36AFF]'
+                ? 'text-[var(--color-primary-secondary)]'
                 : log.type === 'warning'
-                ? 'text-[#F4B740]'
+                ? 'text-[var(--color-cooldown)]'
                 : log.type === 'error'
-                ? 'text-[#F05868]'
+                ? 'text-[var(--color-limit)]'
                 : log.type === 'success'
-                ? 'text-[#16C784]'
-                : 'text-[#438FEA]';
+                ? 'text-[var(--color-ready)]'
+                : 'text-[var(--color-accent-blue)]';
             return (
               <div key={log.id} className="flex items-start gap-2.5">
-                <span className="text-[#77849C] shrink-0">{log.timestamp}</span>
+                <span className="text-[var(--color-disabled)] shrink-0">{log.timestamp}</span>
                 <span className={`${dotColor} shrink-0`}>●</span>
-                <span className={log.type === 'warning' ? 'text-[#F4B740]' : log.type === 'error' ? 'text-[#F05868]' : 'text-[#E2E8F0]'}>
+                <span className={log.type === 'warning' ? 'text-[var(--color-cooldown)]' : log.type === 'error' ? 'text-[var(--color-limit)]' : 'text-[var(--color-text-primary)]'}>
                   {log.message}
                 </span>
               </div>
@@ -351,19 +351,19 @@ export const TasksRoutingView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[12px] font-semibold">{step.label}</span>
-                <span className={`px-2.5 py-0.5 rounded-full border font-mono text-[11px] ${step.error || step.exitCode ? 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/30' : 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30'}`}>
+                <span className={`px-2.5 py-0.5 rounded-full border font-mono text-[11px] ${step.error || step.exitCode ? 'bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border-[var(--color-cooldown)]/30' : 'bg-[var(--color-ready-bg)] text-[var(--color-ready)] border-[var(--color-ready)]/30'}`}>
                   {step.agentId} • {step.accountLabel}
                 </span>
-                {step.status !== 'done' && <span className="font-mono text-[11px] text-[#F4B740]">{step.status === 'running' ? 'running...' : step.status === 'skipped' ? 'not run' : 'did not finish'}</span>}
+                {step.status !== 'done' && <span className="font-mono text-[11px] text-[var(--color-cooldown)]">{step.status === 'running' ? 'running...' : step.status === 'skipped' ? 'not run' : 'did not finish'}</span>}
                 {step.failoverFrom && step.failoverFrom.length > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30 font-mono text-[11px]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-cooldown-bg)] text-[var(--color-cooldown)] border border-[var(--color-cooldown)]/30 font-mono text-[11px]">
                     Limit reached: {step.failoverFrom.join(', ')} → {step.agentId}
                   </span>
                 )}
                 {step.tags.map((t) => (
                   <span
                     key={t}
-                    className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] font-mono text-[11px]"
+                    className="px-2 py-0.5 rounded-md bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] font-mono text-[11px]"
                   >
                     {t}
                   </span>
@@ -383,7 +383,7 @@ export const TasksRoutingView: React.FC = () => {
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
                 >
                   {copiedId === step.stepId ? (
-                    <Check className="w-3 h-3 text-[#16C784]" />
+                    <Check className="w-3 h-3 text-[var(--color-ready)]" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
@@ -398,7 +398,7 @@ export const TasksRoutingView: React.FC = () => {
               ) : (
                 <MarkdownResponse content={step.output} userPrompt="" onToast={showToast} />
               ))}
-            {step.error && <div className="text-[12px] text-[#F05868] whitespace-pre-wrap">{step.error}</div>}
+            {step.error && <div className="text-[12px] text-[var(--color-limit)] whitespace-pre-wrap">{step.error}</div>}
           </div>
         ))}
       </div>

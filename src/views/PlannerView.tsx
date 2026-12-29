@@ -15,7 +15,7 @@ export const PlannerView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight flex items-center gap-2">
-            <Cpu className="w-5 h-5 text-[#A36AFF]" />
+            <Cpu className="w-5 h-5 text-[var(--color-primary-secondary)]" />
             Token & Task Planner
           </h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
@@ -34,8 +34,8 @@ export const PlannerView: React.FC = () => {
               onClick={() => setTab(item.id as typeof tab)}
               className={`px-3 py-1.5 rounded-md text-[12px] font-medium cursor-pointer ${
                 tab === item.id
-                  ? 'bg-[#8755F5] text-white'
-                  : 'text-[var(--color-text-muted)] hover:text-white'
+                  ? 'bg-[var(--color-primary)] text-white'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               {item.label}

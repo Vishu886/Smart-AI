@@ -1,7 +1,11 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
 
 @layer base {
-  :root {
+  /* Code is shown on dark in both themes. Everything inside it uses the same names, so nothing in there can turn light. */
+  :root,
+  .always-dark {
     --color-canvas: #080D19;
     --color-sidebar: #111827;
     --color-card: #151F32;
@@ -9,22 +13,26 @@
     --color-input: #282C45;
     --color-border-subtle: #1E293B;
     --color-border-hairline: #293751;
-    --color-border-active: #8755F5;
 
     --color-primary: #8755F5;
-    --color-primary-secondary: #A36AFF;
+    --color-primary-hover: #7443E0;
+    --color-primary-secondary: #A772FF;
     --color-primary-bg: #231B42;
-    --color-accent-blue: #438FEA;
+    --color-accent-blue: #4C96EE;
+    --color-accent-blue-bg: #15253E;
     --color-ready: #16C784;
     --color-ready-bg: #0F2924;
     --color-cooldown: #F4B740;
     --color-cooldown-bg: #2B2214;
-    --color-limit: #F05868;
+    --color-on-cooldown: #080D19;
+    --color-limit: #F4657A;
     --color-limit-bg: #2E151E;
-    --color-disabled: #77849C;
-    --color-disabled-bg: #19243A;
+    --color-disabled: #93A0B7;
     --color-text-primary: #F8FAFC;
     --color-text-muted: #AAB5C9;
+    --color-scrollbar: #293751;
+    --color-scrollbar-hover: #3B4D70;
+    color-scheme: dark;
   }
 
   html.light {
@@ -35,40 +43,77 @@
     --color-input: #E2E8F0;
     --color-border-subtle: #E2E8F0;
     --color-border-hairline: #CBD5E1;
-    --color-border-active: #8755F5;
-    --color-primary-bg: #F3EEFF;
-    --color-ready-bg: #ECFDF5;
-    --color-cooldown-bg: #FFFBEB;
-    --color-limit-bg: #FEF2F2;
-    --color-disabled-bg: #F1F5F9;
+
+    --color-primary: #7A46EE;
+    --color-primary-hover: #6633D9;
+    --color-primary-secondary: #6A35DB;
+    --color-primary-bg: #EFE8FF;
+    --color-accent-blue: #1B5FB8;
+    --color-accent-blue-bg: #E6F0FD;
+    --color-ready: #08704A;
+    --color-ready-bg: #E3F8EE;
+    --color-cooldown: #855200;
+    --color-cooldown-bg: #FFF4D6;
+    --color-on-cooldown: #FFFFFF;
+    --color-limit: #BC2038;
+    --color-limit-bg: #FDEAED;
+    --color-disabled: #56637A;
     --color-text-primary: #0F172A;
     --color-text-muted: #475569;
+    --color-scrollbar: #B9C4D4;
+    --color-scrollbar-hover: #94A3B8;
+    color-scheme: light;
+  }
+
+  .always-dark {
+    color: var(--color-text-primary);
+  }
+
+  /* Where the keyboard is */
+  :focus-visible {
+    outline: 2px solid var(--color-primary-secondary);
+    outline-offset: 2px;
+  }
+  :is(input, textarea, select):focus-visible {
+    outline-offset: 0;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
   }
 
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: var(--color-canvas);
     color: var(--color-text-primary);
     font-size: 13px;
     line-height: 1.5;
   }
 
+  /* The text size of the settings */
+  #root {
+    zoom: var(--zoom, 1);
+  }
+
   .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
 
-  html:not(.light) select {
-    color-scheme: dark;
+  option {
+    background-color: var(--color-card);
+    color: var(--color-text-primary);
   }
+}
 
-  html:not(.light) select option {
-    background-color: #151F32;
-    color: #F8FAFC;
-  }
-
-  html.light select {
-    color-scheme: light;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -81,9 +126,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #293751;
+  background: var(--color-scrollbar);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3B4D70;
+  background: var(--color-scrollbar-hover);
 }

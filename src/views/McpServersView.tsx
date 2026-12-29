@@ -17,15 +17,15 @@ const ServerRow: React.FC<{ mcp: MCPServer }> = ({ mcp }) => {
   const { checks, checkMcp, changeMcp, removeMcp } = useOrchestrator();
   const check = checks[mcp.id];
   const owner = ownerOf(mcp);
-  const chip = (on: boolean) => `px-2 py-0.5 rounded font-mono text-[11px] border ${on ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]/60' : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-transparent'}`;
+  const chip = (on: boolean) => `px-2 py-0.5 rounded font-mono text-[11px] border ${on ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]/60' : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-transparent'}`;
   return (
     <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[12px]">{mcp.trigger}</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border border-[var(--color-primary)]/40 font-mono text-[12px]">{mcp.trigger}</span>
             <span className="px-2 py-0.5 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[11px] text-[var(--color-text-muted)]">{mcp.transport}</span>
-            {owner && <span className="px-2 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] font-mono text-[11px]">{mcp.source}</span>}
+            {owner && <span className="px-2 py-0.5 rounded-full bg-[var(--color-ready-bg)] text-[var(--color-ready)] font-mono text-[11px]">{mcp.source}</span>}
             <span className="text-[14px] font-semibold">{mcp.name}</span>
           </div>
           <div className="font-mono text-[11px] text-[var(--color-text-muted)] truncate" title={mcp.commandOrUrl}>{mcp.commandOrUrl}</div>
@@ -44,12 +44,12 @@ const ServerRow: React.FC<{ mcp: MCPServer }> = ({ mcp }) => {
             onClick={() => changeMcp(mcp.id, { enabled: !mcp.enabled })}
             aria-label={`Use ${mcp.trigger}`}
             aria-pressed={mcp.enabled}
-            className={`w-5 h-5 rounded flex items-center justify-center cursor-pointer ${mcp.enabled ? 'bg-[#8755F5] text-white' : 'bg-[var(--color-input)] border border-[var(--color-border-hairline)]'}`}
+            className={`w-5 h-5 rounded flex items-center justify-center cursor-pointer ${mcp.enabled ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-input)] border border-[var(--color-border-hairline)]'}`}
           >
             {mcp.enabled && <Check className="w-3.5 h-3.5" />}
           </button>
           {!owner && (
-            <button onClick={() => removeMcp(mcp.id)} className="text-[11px] text-[var(--color-text-muted)] hover:text-[#F05868] inline-flex items-center gap-1 cursor-pointer">
+            <button onClick={() => removeMcp(mcp.id)} className="text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-limit)] inline-flex items-center gap-1 cursor-pointer">
               <Trash2 className="w-3 h-3" />
               Remove
             </button>
@@ -82,7 +82,7 @@ const ServerRow: React.FC<{ mcp: MCPServer }> = ({ mcp }) => {
       </div>
 
       {check?.state === 'done' && (
-        <div className={`text-[12px] whitespace-pre-wrap break-words ${check.ok ? 'text-[#16C784]' : 'text-[#F05868]'}`}>
+        <div className={`text-[12px] whitespace-pre-wrap break-words ${check.ok ? 'text-[var(--color-ready)]' : 'text-[var(--color-limit)]'}`}>
           {check.ok ? (
             <>
               It answers and has {check.tools?.length ?? 0} tools, {check.tools?.filter((t) => t.readOnly).length ?? 0} of them marked as only reading
@@ -150,8 +150,8 @@ export const McpServersView: React.FC = () => {
                 onClick={() => setFilter(pill)}
                 className={`px-3 py-1 rounded-full text-[11px] font-medium capitalize border transition-colors cursor-pointer ${
                   filter === pill
-                    ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]'
-                    : 'bg-[var(--color-card)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)] hover:text-white'
+                    ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]'
+                    : 'bg-[var(--color-card)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 {pill}
@@ -170,7 +170,7 @@ export const McpServersView: React.FC = () => {
           </button>
           <button
             onClick={() => setShowForm((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Add MCP Server
@@ -187,7 +187,7 @@ export const McpServersView: React.FC = () => {
       {showForm && (
         <form
           onSubmit={handleSave}
-          className="p-4 rounded-xl bg-[var(--color-card)] border border-[#8755F5]/60 space-y-3.5"
+          className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-primary)]/60 space-y-3.5"
         >
           <h3 className="text-[14px] font-semibold">Register MCP Server</h3>
 
@@ -199,7 +199,7 @@ export const McpServersView: React.FC = () => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Workspace files"
-                className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[var(--color-primary)]"
               />
             </div>
 
@@ -212,7 +212,7 @@ export const McpServersView: React.FC = () => {
                 value={trigger}
                 onChange={(e) => setTrigger(e.target.value)}
                 placeholder="@files"
-                className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[#A36AFF] focus:border-[#8755F5] focus:outline-none"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[var(--color-primary-secondary)] focus:border-[var(--color-primary)]"
               />
             </div>
 
@@ -226,7 +226,7 @@ export const McpServersView: React.FC = () => {
                     onClick={() => setTransport(t)}
                     className={`py-1.5 rounded-md font-mono text-[12px] cursor-pointer ${
                       transport === t
-                        ? 'bg-[var(--color-elevated)] text-white border border-[var(--color-border-hairline)]'
+                        ? 'bg-[var(--color-elevated)] text-[var(--color-text-primary)] border border-[var(--color-border-hairline)]'
                         : 'text-[var(--color-text-muted)]'
                     }`}
                   >
@@ -246,7 +246,7 @@ export const McpServersView: React.FC = () => {
               value={commandOrUrl}
               onChange={(e) => setCommandOrUrl(e.target.value)}
               placeholder={transport === 'http' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-filesystem .'}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
             />
           </div>
 
@@ -262,7 +262,7 @@ export const McpServersView: React.FC = () => {
               autoComplete="off"
               spellCheck={false}
               placeholder={transport === 'http' ? 'Authorization: Bearer ...' : 'API_TOKEN=...'}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
             />
           </div>
 
@@ -270,7 +270,7 @@ export const McpServersView: React.FC = () => {
             <input type="checkbox" checked={allTools} onChange={(e) => setAllTools(e.target.checked)} />
             Always allow all its tools. Without this, only tools marked as reading are used while "AI tools may change files" is off.
           </label>
-          {problem && <div role="alert" className="text-[12px] text-[#F05868]">{problem}</div>}
+          {problem && <div role="alert" className="text-[12px] text-[var(--color-limit)]">{problem}</div>}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -284,7 +284,7 @@ export const McpServersView: React.FC = () => {
                     onClick={() => toggleAgent(agentId)}
                     className={`px-2.5 py-1 rounded-full font-mono text-[11px] border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]'
+                        ? 'bg-[var(--color-primary-bg)] text-[var(--color-primary-secondary)] border-[var(--color-primary)]'
                         : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
                     }`}
                   >
@@ -304,7 +304,7 @@ export const McpServersView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer"
               >
                 Save and check
               </button>
