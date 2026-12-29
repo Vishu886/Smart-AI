@@ -1,4 +1,6 @@
 import { AIAgent, AgentAccount, TaskRun } from '../types/orchestrator';
+import { limitsOf, quotaText } from './routing';
+import { until } from './usage';
 
 export type ModelTier = 'Tier 1' | 'Tier 2' | 'Tier 3';
 export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
@@ -70,40 +72,13 @@ export function classifyPromptTier(prompt: string): TierAssignment {
   };
 }
 
-export function detectQuotaAlerts(agents: AIAgent[]): QuotaAlert[] {
+/** Warns only about figures the tool itself reported, never about an estimate. */
+export function detectQuotaAlerts(agents: AIAgent[], now = Date.now()): QuotaAlert[] {
   const alerts: QuotaAlert[] = [];
   for (const ag of agents) {
-    if (!ag.enabled || ag.status === 'DISABLED') continue;
-
-    if (ag.fiveHourLeftPct !== undefined && ag.fiveHourLeftPct <= 10) {
-      alerts.push({
-        agentId: ag.id,
-        usedPct: 100 - ag.fiveHourLeftPct,
-        leftPct: ag.fiveHourLeftPct,
-        windowLabel: `5h limit (${ag.fiveHourResetIn || 'soon'})`,
-      });
-      continue;
-    }
-
-    if (ag.weeklyLeftPct !== undefined && ag.weeklyLeftPct <= 10) {
-      alerts.push({
-        agentId: ag.id,
-        usedPct: 100 - ag.weeklyLeftPct,
-        leftPct: ag.weeklyLeftPct,
-        windowLabel: `Weekly limit (${ag.weeklyResetIn || 'soon'})`,
-      });
-      continue;
-    }
-
-    const rpdLeftPct = Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100);
-    if (rpdLeftPct <= 10) {
-      alerts.push({
-        agentId: ag.id,
-        usedPct: 100 - rpdLeftPct,
-        leftPct: rpdLeftPct,
-        windowLabel: 'Daily RPD limit',
-      });
-    }
+    if (!ag.enabled || ag.status === 'DISABLED' || ag.usageIsEstimate) continue;
+    const low = limitsOf(ag, now).find((w) => w.left <= 10);
+    if (low) alerts.push({ agentId: ag.id, usedPct: 100 - low.left, leftPct: low.left, windowLabel: low.resetsAt ? `${low.name}, resets in ${until(low.resetsAt, now)}` : low.name });
   }
   return alerts;
 }
@@ -128,13 +103,10 @@ export function buildHandoverMarkdown(params: {
 
   const readyAgents = agents
     .filter((a) => a.enabled && a.status === 'READY')
-    .map((a) => {
-      const left = a.fiveHourLeftPct ?? Math.round(((a.rpdLimit - a.rpdUsed) / Math.max(1, a.rpdLimit)) * 100);
-      return `- \`${a.id}\` (${a.planLabel || a.tier}): ${left}% remaining`;
-    });
+    .map((a) => `- \`${a.id}\` (${a.planLabel || a.tier}): ${quotaText(a)}`);
 
   const recentTaskLines = tasks.slice(0, 5).map(
-    (t) => `- [${t.status}] ${t.title} — ${t.agentSummary} (${t.tokens.toLocaleString()} tok, ${t.durationSec}s)`
+    (t) => `- [${t.status}] ${t.title} — ${t.agentSummary} (${t.tokens === undefined ? 'tokens not reported' : `${t.tokens.toLocaleString()} tok`}, ${t.durationSec}s)`
   );
 
   return `# Automated Quota Handover — Smart AI

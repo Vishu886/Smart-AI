@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
 import {
   ArrowUp,
-  Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Edit3,
   Folder,
-  Mic,
   Pin,
   Plus,
   RefreshCw,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,8 +20,10 @@ import { FolderButton } from '../components/FolderButton';
 import { AgentActivityFeed } from '../components/AgentActivityFeed';
 import { CodeBlockPanel } from '../components/CodeBlockPanel';
 import { MarkdownResponse } from '../components/MarkdownResponse';
-import { estimateTokens } from '../core/tokenizer';
+import { calculatePromptTokens, estimateTokens } from '../core/tokenizer';
 import { classifyPromptTier } from '../core/routingProtocol';
+import { quotaText } from '../core/routing';
+import { greeting, runsIn, tokensOf, until } from '../core/usage';
 
 export const ChatView: React.FC = () => {
   const {
@@ -30,12 +31,13 @@ export const ChatView: React.FC = () => {
     activeFolder,
     setActiveFolder,
     agents,
-    tasks,
+    runs,
+    stopChat,
+    regenerateAnswer,
     pinProject,
     chatThreads,
     activeChatId,
     sendChatMessage,
-    isSendingChat,
     liveChatStatus,
     showToast,
   } = useOrchestrator();
@@ -47,11 +49,24 @@ export const ChatView: React.FC = () => {
   const setFolderPath = setActiveFolder;
   const [routeMode, setRouteMode] = useState('Auto Route (Best Free)');
 
+  // Follow the newest message, unless the user scrolled up to read something.
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const following = React.useRef(true);
+  React.useEffect(() => {
+    following.current = true;
+  }, [activeChatId, activeThread?.messages.length]);
+  React.useEffect(() => {
+    if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [activeChatId, activeThread?.messages.length, liveChatStatus]);
+
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
-  const totalRequests = agents.reduce((sum, a) => sum + a.rpdUsed, 0);
-  const totalTokens = tasks.reduce((sum, t) => sum + t.tokens, 0);
-  const totalSpend = agents.reduce((sum, a) => sum + (a.spendUsed ?? 0), 0);
+  const today = runsIn(runs, 'Today');
+  const tokens = tokensOf(today);
+  const live = liveChatStatus?.threadId === activeChatId ? liveChatStatus : null;
+
+  // What was said so far is sent along, so it counts too
+  const historyTokens = React.useMemo(() => (activeThread?.messages ?? []).reduce((sum, m) => sum + calculatePromptTokens(m.content, 'mixed'), 0), [activeThread]);
 
   // Real-time token estimate as the user types in Chat
   const livePromptEstimate = React.useMemo(() => {
@@ -61,20 +76,27 @@ export const ChatView: React.FC = () => {
       prompt: composerText,
       contentMode: hasCode ? 'code' : 'mixed',
       overheadTokens: 2500,
-      historyTokens: 0,
+      historyTokens,
       roundTrips: Math.max(1, 1 + toolMentions),
       avgToolOutputTokens: 600,
       avgModelOutputTokens: 350,
     });
-  }, [composerText]);
+  }, [composerText, historyTokens]);
 
   const liveTier = React.useMemo(() => classifyPromptTier(composerText), [composerText]);
 
-  const handleSend = () => {
-    if (!composerText.trim()) return;
-    sendChatMessage(composerText, folderPath, routeMode);
+  const handleSend = async () => {
+    if (!composerText.trim() || liveChatStatus) return;
     setComposerText('');
+    // Nothing was sent, for example because no AI is ready. The text must not be lost then.
+    if (!(await sendChatMessage(composerText, routeMode))) setComposerText((now) => now || composerText);
   };
+
+  const handleCopy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => showToast('Answer copied'),
+      () => showToast('The answer could not be copied')
+    );
 
   const handlePinCurrentFolder = () => {
     const folderName = folderPath.split(/[\\/]/).filter(Boolean).pop() || folderPath;
@@ -85,7 +107,11 @@ export const ChatView: React.FC = () => {
     <div className="flex-1 flex min-h-0 w-full text-[13px]">
       {/* Center Stage (New Chat & History live in the main left sidebar under Spec & Tokens) */}
       <section className="flex-1 flex flex-col min-w-0 bg-[var(--color-canvas)]">
-        <div className="flex-1 overflow-y-auto p-5">
+        <div
+          ref={scroller}
+          onScroll={({ currentTarget: el }) => (following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80)}
+          className="flex-1 overflow-y-auto p-5"
+        >
           {!activeThread || activeThread.messages.length === 0 ? (
             /* Empty State */
             <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center space-y-5">
@@ -99,7 +125,7 @@ export const ChatView: React.FC = () => {
               <div>
                 <h1 className="text-[26px] font-semibold tracking-tight flex items-center justify-center gap-2">
                   <Sparkles className="w-6 h-6 text-[#A36AFF]" />
-                  Good evening, {userName}.
+                  {greeting()}, {userName}.
                 </h1>
                 <p className="text-[13px] text-[var(--color-text-muted)] mt-1">
                   Ask, plan, build, or route multi-step tasks across your AI agents.
@@ -137,7 +163,7 @@ export const ChatView: React.FC = () => {
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-2 font-medium">
-                              <span className="w-2 h-2 rounded-full bg-[#16C784]" />
+                              <span className={`w-2 h-2 rounded-full ${msg.failed ? 'bg-[#F05868]' : 'bg-[#16C784]'}`} />
                               {msg.orchestration.summary}
                             </span>
                             {msg.orchestration.model && (
@@ -151,15 +177,15 @@ export const ChatView: React.FC = () => {
                               ? `${msg.orchestration.tokensIn.toLocaleString()} in + ${msg.orchestration.tokensOut.toLocaleString()} out (${(
                                   msg.orchestration.tokensIn + msg.orchestration.tokensOut
                                 ).toLocaleString()} tok) • `
-                              : ''}
-                            {msg.orchestration.stepsCount} steps • {msg.orchestration.durationSec}s •{' '}
+                              : 'tokens not reported • '}
+                            {msg.orchestration.durationSec}s •{' '}
                             {msg.orchestration.cost}
                           </span>
                         </div>
 
-                        {msg.orchestration.mcpNote && (
+                        {msg.orchestration.note && (
                           <div className="font-mono text-[11px] text-[#438FEA]">
-                            {msg.orchestration.mcpNote}
+                            {msg.orchestration.note}
                           </div>
                         )}
                       </div>
@@ -190,21 +216,25 @@ export const ChatView: React.FC = () => {
 
                     <div className="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
                       <button
-                        onClick={() => showToast('Response copied')}
+                        onClick={() => handleCopy(msg.content)}
                         className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
                         Copy
                       </button>
+                      {msgIdx === activeThread.messages.length - 1 && !liveChatStatus && (
+                        <button
+                          onClick={() => regenerateAnswer(routeMode)}
+                          title="Ask again. This answer is replaced."
+                          className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Regenerate
+                        </button>
+                      )}
                       <button
-                        onClick={() => showToast('Re-routing through next healthy agent')}
-                        className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        Regenerate
-                      </button>
-                      <button
-                        onClick={() => setComposerText(activeThread.messages[0]?.content ?? '')}
+                        onClick={() => setComposerText(activeThread.messages[msgIdx - 1]?.content ?? '')}
+                        title="Put the question back into the box"
                         className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
@@ -216,28 +246,26 @@ export const ChatView: React.FC = () => {
               )}
 
               {/* Live In-Progress Status + Activity Feed */}
-              {isSendingChat && liveChatStatus && (
+              {live && (
                 <div className="space-y-2.5">
                   <div className="px-3.5 py-2.5 rounded-xl bg-[var(--color-card)] border border-[#8755F5]/60 font-mono text-[12px] flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-[#E2E8F0]">
                       <span className="w-2 h-2 rounded-full bg-[#F4B740] animate-pulse" />
-                      {liveChatStatus.currentAction}
+                      {live.currentAction}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--color-elevated)] text-[var(--color-text-muted)] border border-[var(--color-border-hairline)] text-[11px]">
-                        Est. ~{liveChatStatus.estimatedTokens.toLocaleString()} tok ({liveChatStatus.costTier.toUpperCase()})
-                      </span>
+                      <span className="text-[var(--color-text-muted)] text-[11px]">{live.elapsedSec > 0 && `${live.elapsedSec}s`}</span>
                       <span className="px-2 py-0.5 rounded-md bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 text-[11px]">
-                        Model: {liveChatStatus.modelLabel}
+                        Model: {live.modelLabel}
                       </span>
                     </div>
                   </div>
 
-                  <AgentActivityFeed steps={liveChatStatus.activitySteps} isStreaming={true} />
+                  <AgentActivityFeed steps={live.activitySteps} isStreaming={true} />
 
-                  {liveChatStatus.streamingText && (
+                  {live.streamingText && (
                     <div className="p-3.5 rounded-xl bg-[var(--color-card)]/60 border border-[var(--color-border-subtle)] font-sans text-[13px] text-[#E2E8F0] whitespace-pre-wrap">
-                      {liveChatStatus.streamingText}
+                      {live.streamingText}
                     </div>
                   )}
                 </div>
@@ -392,20 +420,24 @@ export const ChatView: React.FC = () => {
                     </span>
                   </>
                 )}
-                <button
-                  onClick={() => showToast('Voice input ready')}
-                  className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white cursor-pointer"
-                  aria-label="Voice input"
-                >
-                  <Mic className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleSend}
-                  className="w-8 h-8 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white flex items-center justify-center cursor-pointer"
-                  aria-label="Send message"
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </button>
+                {liveChatStatus ? (
+                  <button
+                    onClick={stopChat}
+                    className="h-8 px-3 rounded-lg bg-[#2E151E] hover:bg-[#F05868]/30 text-[#F05868] border border-[#F05868]/40 flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
+                  >
+                    <Square className="w-3 h-3" />
+                    {live ? 'Stop' : 'Stop the other chat'}
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSend}
+                    disabled={!composerText.trim()}
+                    className="w-8 h-8 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white flex items-center justify-center cursor-pointer"
+                    aria-label="Send message"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -421,14 +453,11 @@ export const ChatView: React.FC = () => {
 
           <div className="space-y-2">
             {agents.map((ag) => {
-              const rpdLeftPct = Math.max(0, Math.round(((ag.rpdLimit - ag.rpdUsed) / ag.rpdLimit) * 100));
               const statusLabel =
                 ag.status === 'READY'
                   ? `${ag.tier} • READY`
                   : ag.status === 'COOLDOWN'
-                  ? `COOLDOWN ${ag.cooldownSeconds ?? 18}s`
-                  : ag.status === 'LIMIT'
-                  ? 'LIMIT REACHED'
+                  ? `LIMIT • ${until(ag.limitedUntil ?? 0)}`
                   : ag.status === 'DISABLED'
                   ? 'DISABLED'
                   : 'UNAVAILABLE';
@@ -437,16 +466,9 @@ export const ChatView: React.FC = () => {
                   ? 'text-[#16C784]'
                   : ag.status === 'COOLDOWN'
                   ? 'text-[#F4B740]'
-                  : ag.status === 'LIMIT'
-                  ? 'text-[#F05868]'
                   : 'text-[#77849C]';
 
-              const rightMetric =
-                ag.spendCap !== undefined
-                  ? `$${Math.max(0, ag.spendCap - (ag.spendUsed ?? 0)).toFixed(2)} left`
-                  : ag.status === 'DISABLED'
-                  ? 'Off'
-                  : `${rpdLeftPct}% RPD`;
+              const rightMetric = ag.status === 'DISABLED' ? 'Off' : ag.tier === 'PAID' ? 'Paid' : ag.status === 'READY' ? quotaText(ag) : '';
 
               return (
                 <div
@@ -472,15 +494,18 @@ export const ChatView: React.FC = () => {
           <div className="grid grid-cols-3 gap-1.5 font-mono">
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
               <div className="text-[10px] text-[var(--color-text-muted)]">Requests</div>
-              <div className="text-[12px] font-semibold">{totalRequests}</div>
+              <div className="text-[12px] font-semibold">{today.length}</div>
             </div>
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
               <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>
-              <div className="text-[12px] font-semibold text-[#16C784]">{totalTokens.toLocaleString()}</div>
+              <div className="text-[12px] font-semibold text-[#16C784]" title={tokens.unknown ? `${tokens.unknown} requests did not report their tokens` : undefined}>
+                {tokens.total.toLocaleString()}
+                {tokens.unknown > 0 && '+'}
+              </div>
             </div>
             <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-subtle)]">
-              <div className="text-[10px] text-[var(--color-text-muted)]">Spend</div>
-              <div className="text-[12px] font-semibold">${totalSpend.toFixed(2)}</div>
+              <div className="text-[10px] text-[var(--color-text-muted)]">Paid</div>
+              <div className="text-[12px] font-semibold">{today.filter((r) => r.paid).length}</div>
             </div>
           </div>
         </div>

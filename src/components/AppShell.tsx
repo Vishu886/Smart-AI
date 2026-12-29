@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { NavView, RoutingPolicy } from '../types/orchestrator';
+import { POLICIES } from '../core/routing';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -49,13 +50,6 @@ const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ class
   { id: 'spec', label: 'Spec & Tokens', icon: Layers },
 ];
 
-const POLICIES: RoutingPolicy[] = [
-  'CLI-First (Highest Quota Left)',
-  'Strict Local / CLI Only',
-  'Lowest Latency',
-  'Round-Robin Quota Balance',
-];
-
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const {
     userName,
@@ -69,7 +63,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     routingPolicy,
     setRoutingPolicy,
     agents,
-    resetQuotas,
+    refreshLimits,
+    saveNow,
     quotaAlerts,
     generateAndSaveHandover,
     pinnedProjects,
@@ -81,6 +76,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     deleteChat,
     showToast,
     toast,
+    notice,
+    closeNotice,
   } = useOrchestrator();
 
   const [isEditingName, setIsEditingName] = React.useState(false);
@@ -191,14 +188,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <div className="px-4 h-10 border-t border-[var(--color-border-subtle)] flex items-center justify-between bg-[var(--color-canvas)]/60">
           <div className="flex items-center gap-2">
             <button
-              onClick={resetQuotas}
+              onClick={refreshLimits}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Reset Quotas
+              Refresh Usage
             </button>
             <button
-              onClick={() => showToast('Configuration saved to orchestrator.db')}
+              onClick={saveNow}
               className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
@@ -212,7 +209,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               Theme
             </button>
             <button
-              onClick={() => showToast('No unread alerts • 429 auto-failover armed')}
+              onClick={() => showToast(quotaAlerts.length ? quotaAlerts.map((a) => `${a.agentId}: ${a.leftPct}% left`).join(' • ') : 'No AI has reported that it is close to its limit')}
               className="p-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[var(--color-text-muted)] hover:text-white transition-colors cursor-pointer"
               aria-label="Notifications"
             >
@@ -242,6 +239,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           </div>
         </div>
+
+        {notice && (
+          <div role="alert" className="px-4 py-1.5 border-t border-[#F05868]/40 bg-[#2E151E] text-[#F05868] flex items-center justify-between gap-2 text-[12px]">
+            <span className="break-all">{notice}</span>
+            <button onClick={closeNotice} aria-label="Close this message" className="p-1 hover:text-white cursor-pointer shrink-0">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* 90% Quota Threshold & Automated Handover Banner */}
         {quotaAlerts.length > 0 && (
@@ -310,7 +316,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     <Pencil className="w-3 h-3 opacity-50 group-hover:opacity-100" />
                   </button>
                 )}
-                <div className="text-[11px] text-[var(--color-text-muted)]">Free Tier • Local CLIs</div>
+                <div className="text-[11px] text-[var(--color-text-muted)]">{readyCount} of {agents.length} AIs ready</div>
               </div>
 
               {/* Navigation */}

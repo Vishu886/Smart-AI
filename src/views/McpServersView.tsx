@@ -275,7 +275,7 @@ export const McpServersView: React.FC = () => {
                   {mcp.configPath}
                 </div>
               </div>
-              <span className="text-[12px] font-medium text-[#16C784]">{mcp.status}</span>
+              <span className="text-[12px] text-[var(--color-text-muted)]">Listed, not checked</span>
             </div>
           ))}
         </div>

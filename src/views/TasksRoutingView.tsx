@@ -6,12 +6,14 @@ import {
   Eye,
   GitBranch,
   Play,
-  Sparkles,
+  Square,
   Terminal,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { FolderButton } from '../components/FolderButton';
 import { AutocompleteComposer } from '../components/AutocompleteComposer';
+import { MarkdownResponse } from '../components/MarkdownResponse';
+import { MODES } from '../core/taskRunner';
 
 interface DropdownOption {
   value: string;
@@ -116,16 +118,19 @@ export const TasksRoutingView: React.FC = () => {
     isExecuting,
     previewRouteForPrompt,
     assignAndRunTask,
+    stopTask,
     showToast,
   } = useOrchestrator();
 
   const [prompt, setPrompt] = useState('');
-  const [mode, setMode] = useState('Smart Auto-Distribute');
+  const [mode, setMode] = useState<string>(MODES[0]);
   const [target, setTarget] = useState('Auto: Best Ready CLI');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+  const run = () => assignAndRunTask(prompt, mode, target, activeFolder || 'No folder');
+
+  const handleCopy = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
     setCopiedId(id);
     showToast('Copied step output to clipboard');
     setTimeout(() => setCopiedId(null), 1500);
@@ -137,7 +142,7 @@ export const TasksRoutingView: React.FC = () => {
       <div>
         <h1 className="text-[20px] font-semibold tracking-tight">Tasks & Routing</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">
-          Compose multi-step tasks with @MCPs and /Plugins, preview scored routing, and inspect live failover traces.
+          Give one AI the work and let another check it, or ask several for their opinion and compare.
         </p>
       </div>
 
@@ -151,16 +156,12 @@ export const TasksRoutingView: React.FC = () => {
               <code className="text-[#A36AFF]">/</code> for Plugins
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 text-[11px] font-medium">
-            <Sparkles className="w-3.5 h-3.5" />
-            Smart Auto-Distribute: Splitting across 3 agents by strength & quota
-          </span>
         </div>
 
         <AutocompleteComposer
           value={prompt}
           onChange={setPrompt}
-          onSubmit={() => assignAndRunTask(prompt, mode, target, activeFolder || 'Current Workspace')}
+          onSubmit={run}
           rows={3}
         />
 
@@ -187,11 +188,7 @@ export const TasksRoutingView: React.FC = () => {
               ariaLabel="Execution Mode"
               value={mode}
               onChange={setMode}
-              options={[
-                { value: 'Smart Auto-Distribute', label: 'Smart Auto-Distribute' },
-                { value: 'Single Best Agent', label: 'Single Best Agent' },
-                { value: 'Parallel Consensus', label: 'Parallel Consensus' },
-              ]}
+              options={MODES.map((m) => ({ value: m, label: m }))}
             />
 
             <ComposerDropdown
@@ -213,23 +210,33 @@ export const TasksRoutingView: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <button
-              disabled={!prompt.trim()}
+              disabled={isExecuting || !prompt.trim()}
               onClick={() => {
-                previewRouteForPrompt(prompt, target);
+                previewRouteForPrompt(prompt, target, mode);
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] disabled:opacity-50 border border-[var(--color-border-hairline)] text-[12px] font-medium transition-colors cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               Preview Route
             </button>
-            <button
-              disabled={isExecuting || !prompt.trim()}
-              onClick={() => assignAndRunTask(prompt, mode, target, activeFolder || 'Current Workspace')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium transition-colors cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5" />
-              {isExecuting ? 'Orchestrating...' : 'Assign & Run'}
-            </button>
+            {isExecuting ? (
+              <button
+                onClick={stopTask}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2E151E] hover:bg-[#F05868]/30 text-[#F05868] border border-[#F05868]/40 text-[12px] font-medium transition-colors cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5" />
+                Stop
+              </button>
+            ) : (
+              <button
+                disabled={!prompt.trim()}
+                onClick={run}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Assign & Run
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -239,12 +246,12 @@ export const TasksRoutingView: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-[#A36AFF]" />
-            Route Preview & Smart Distribution
+            Plan
           </h3>
           <span className="font-mono text-[12px] text-[#16C784]">
             {activeRoutePlan.length === 0
               ? 'No route planned'
-              : `${activeRoutePlan.length} ${activeRoutePlan.length === 1 ? 'step' : 'steps'} planned • CLI / Local ($0.00)`}
+              : `${activeRoutePlan.length} ${activeRoutePlan.length === 1 ? 'step' : 'steps'} planned`}
           </span>
         </div>
 
@@ -256,14 +263,13 @@ export const TasksRoutingView: React.FC = () => {
                 <th className="py-2 px-3 font-medium">Agent & Account</th>
                 <th className="py-2 px-3 font-medium">Skill Match</th>
                 <th className="py-2 px-3 font-medium">Quota Left</th>
-                <th className="py-2 px-3 font-medium">Score</th>
                 <th className="py-2 px-3 font-medium">Reason</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-subtle)]">
               {activeRoutePlan.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-4 px-3 text-center text-[var(--color-text-muted)]">
+                  <td colSpan={5} className="py-4 px-3 text-center text-[var(--color-text-muted)]">
                     Enter a task prompt above and click <strong>Preview Route</strong> or{' '}
                     <strong>Assign & Run</strong> to plan agent distribution.
                   </td>
@@ -281,9 +287,6 @@ export const TasksRoutingView: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-2.5 px-3 font-mono text-[#16C784]">{row.quotaLeft}</td>
-                  <td className="py-2.5 px-3 font-mono text-[#A36AFF] font-semibold">
-                    {row.score.toFixed(2)}
-                  </td>
                   <td className="py-2.5 px-3 text-[var(--color-text-muted)]">{row.reason}</td>
                 </tr>
               ))
@@ -298,13 +301,13 @@ export const TasksRoutingView: React.FC = () => {
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold flex items-center gap-2">
             <Terminal className="w-4 h-4 text-[#16C784]" />
-            Live Assignment & Failover Trace
+            Log
           </h3>
           <span className="font-mono text-[11px] text-[#16C784]">
             {isExecuting
-              ? 'Streaming live events...'
-              : stepOutputs.length > 0
-              ? `Completed in ${(stepOutputs[0].latencyMs / 1000).toFixed(2)}s`
+              ? 'Running...'
+              : traceLogs.length > 0
+              ? 'Finished'
               : 'Idle'}
           </span>
         </div>
@@ -319,6 +322,8 @@ export const TasksRoutingView: React.FC = () => {
                 ? 'text-[#A36AFF]'
                 : log.type === 'warning'
                 ? 'text-[#F4B740]'
+                : log.type === 'error'
+                ? 'text-[#F05868]'
                 : log.type === 'success'
                 ? 'text-[#16C784]'
                 : 'text-[#438FEA]';
@@ -326,7 +331,7 @@ export const TasksRoutingView: React.FC = () => {
               <div key={log.id} className="flex items-start gap-2.5">
                 <span className="text-[#77849C] shrink-0">{log.timestamp}</span>
                 <span className={`${dotColor} shrink-0`}>●</span>
-                <span className={log.type === 'warning' ? 'text-[#F4B740]' : 'text-[#E2E8F0]'}>
+                <span className={log.type === 'warning' ? 'text-[#F4B740]' : log.type === 'error' ? 'text-[#F05868]' : 'text-[#E2E8F0]'}>
                   {log.message}
                 </span>
               </div>
@@ -345,13 +350,14 @@ export const TasksRoutingView: React.FC = () => {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[12px] font-semibold">{step.stepId}</span>
+                <span className="text-[12px] font-semibold">{step.label}</span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] border border-[#16C784]/30 font-mono text-[11px]">
                   {step.agentId} • {step.accountLabel}
                 </span>
-                {step.failoverFrom && (
+                {step.status !== 'done' && <span className="font-mono text-[11px] text-[#F4B740]">{step.status === 'running' ? 'running...' : step.status === 'skipped' ? 'not run' : 'did not finish'}</span>}
+                {step.failoverFrom && step.failoverFrom.length > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full bg-[#2B2214] text-[#F4B740] border border-[#F4B740]/30 font-mono text-[11px]">
-                    Failover: {step.failoverFrom} → {step.agentId}
+                    Limit reached: {step.failoverFrom.join(', ')} → {step.agentId}
                   </span>
                 )}
                 {step.tags.map((t) => (
@@ -366,10 +372,13 @@ export const TasksRoutingView: React.FC = () => {
 
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                  {step.tokensIn.toLocaleString()} in + {step.tokensOut} out • {step.cost} •{' '}
-                  {step.latencyMs.toLocaleString()}ms
+                  {step.tokensIn === undefined && step.tokensOut === undefined
+                    ? 'tokens not reported'
+                    : `${(step.tokensIn ?? 0).toLocaleString()} in + ${(step.tokensOut ?? 0).toLocaleString()} out`}{' '}
+                  • {step.cost} • {(step.latencyMs / 1000).toFixed(1)} s
                 </span>
                 <button
+                  disabled={!step.output}
                   onClick={() => handleCopy(step.stepId, step.output)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer"
                 >
@@ -383,9 +392,13 @@ export const TasksRoutingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#080D19] border border-[var(--color-border-subtle)] text-[13px] text-[#E2E8F0]">
-              {step.output}
-            </div>
+            {step.output &&
+              (step.status === 'running' ? (
+                <div className="p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] text-[13px] whitespace-pre-wrap">{step.output}</div>
+              ) : (
+                <MarkdownResponse content={step.output} userPrompt="" onToast={showToast} />
+              ))}
+            {step.error && <div className="text-[12px] text-[#F05868] whitespace-pre-wrap">{step.error}</div>}
           </div>
         ))}
       </div>

@@ -1,16 +1,6 @@
-import {
-  AIAgent,
-  AgentAccount,
-  ChatThread,
-  MCPServer,
-  PluginHook,
-  RouteStepPlan,
-  StepOutput,
-  TaskRun,
-  TraceLogEntry,
-} from '../types/orchestrator';
+import { AIAgent, MCPServer, PluginHook } from '../types/orchestrator';
 
-// Clean starting agents for LIVE mode (zero fake usage, real status determined by linked accounts / local scan)
+// The status here only lasts until the first look at this computer, see src/core/agentStatus.ts
 export const INITIAL_AGENTS: AIAgent[] = [
   {
     id: 'agy-cli',
@@ -20,14 +10,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'LOCAL',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 60,
-    rpdUsed: 0,
-    rpdLimit: 1000,
-    resetIn: '—',
-    accountsCount: 0,
     skills: ['React', 'Tauri', 'Planning', 'TypeScript'],
-    usageSharePct: 0,
   },
   {
     id: 'claude-cli',
@@ -37,18 +20,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'FREE',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 10,
-    rpdUsed: 0,
-    rpdLimit: 150,
-    resetIn: 'Ready',
-    fiveHourLeftPct: 100,
-    fiveHourResetIn: 'Ready',
-    weeklyLeftPct: 100,
-    weeklyResetIn: '7d window',
-    accountsCount: 0,
     skills: ['Rust', 'Async', 'Architecture', 'Refactor'],
-    usageSharePct: 0,
   },
   {
     id: 'chatgpt-cli',
@@ -58,14 +30,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'FREE',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 60,
-    rpdUsed: 0,
-    rpdLimit: 1000,
-    resetIn: '—',
-    accountsCount: 0,
     skills: ['Tool-Use', 'Python', 'CLI', 'Tests'],
-    usageSharePct: 0,
   },
   {
     id: 'gemini-cli',
@@ -75,14 +40,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'FREE',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 60,
-    rpdUsed: 0,
-    rpdLimit: 1000,
-    resetIn: '—',
-    accountsCount: 0,
     skills: ['Audit', 'Docs', 'Research', 'Synthesis'],
-    usageSharePct: 0,
   },
   {
     id: 'openai-api',
@@ -92,16 +50,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'PAID',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 500,
-    rpdUsed: 0,
-    rpdLimit: 5000,
-    spendUsed: 0,
-    spendCap: 2.0,
-    resetIn: '00:00',
-    accountsCount: 0,
     skills: ['Fallback', 'Reasoning', 'Code'],
-    usageSharePct: 0,
   },
   {
     id: 'claude-api',
@@ -111,16 +60,7 @@ export const INITIAL_AGENTS: AIAgent[] = [
     tier: 'PAID',
     status: 'NEEDS_LOGIN',
     enabled: true,
-    rpmUsed: 0,
-    rpmLimit: 100,
-    rpdUsed: 0,
-    rpdLimit: 180,
-    spendUsed: 0,
-    spendCap: 2.0,
-    resetIn: '00:00',
-    accountsCount: 0,
     skills: ['Rust', 'Security', 'Long Context'],
-    usageSharePct: 0,
   },
   {
     id: 'ollama-local',
@@ -129,20 +69,10 @@ export const INITIAL_AGENTS: AIAgent[] = [
     description: 'Local LLM • http://localhost:11434',
     tier: 'LOCAL',
     status: 'DISABLED',
-    enabled: false,
-    rpmUsed: 0,
-    rpmLimit: 60,
-    rpdUsed: 0,
-    rpdLimit: 1000,
-    resetIn: 'Unlimited',
-    accountsCount: 0,
+    enabled: true,
     skills: ['Offline', 'Privacy', 'Drafts'],
-    usageSharePct: 0,
   },
 ];
-
-// No pre-filled fake accounts — only real linked/verified accounts appear here
-export const INITIAL_ACCOUNTS: AgentAccount[] = [];
 
 export const INITIAL_MCPS: MCPServer[] = [
   {
@@ -155,7 +85,7 @@ export const INITIAL_MCPS: MCPServer[] = [
     attachedAgents: ['agy-cli', 'claude-cli'],
     enabled: true,
     source: 'orchestrator',
-    status: 'Connected',
+    status: 'Disconnected',
   },
 ];
 
@@ -171,21 +101,4 @@ export const INITIAL_PLUGINS: PluginHook[] = [
     enabled: true,
     source: 'orchestrator',
   },
-];
-
-export const INITIAL_ROUTE_PLAN: RouteStepPlan[] = [];
-export const INITIAL_TRACE_LOGS: TraceLogEntry[] = [];
-export const INITIAL_STEP_OUTPUTS: StepOutput[] = [];
-export const INITIAL_TASKS: TaskRun[] = [];
-export const INITIAL_CHAT_THREADS: ChatThread[] = [];
-export const INITIAL_PINNED_PROJECTS: string[] = [];
-
-export const WEEKLY_USAGE_BARS = [
-  { day: 'M', requests: 0 },
-  { day: 'T', requests: 0 },
-  { day: 'W', requests: 0 },
-  { day: 'T', requests: 0 },
-  { day: 'F', requests: 0 },
-  { day: 'S', requests: 0 },
-  { day: 'S', requests: 0 },
 ];

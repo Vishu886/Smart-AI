@@ -36,11 +36,13 @@ export function findOldKeys(storage: Storage): OldKey[] {
   return keys;
 }
 
-/** Writes the account list. While old keys have no safe place yet, they stay where they were instead of being lost. */
-export function storeAccounts<T extends { id: string }>(storage: Storage, accounts: T[], oldKeys: OldKey[]): void {
-  // The single OpenAI key still has its own entry, so it needs no second copy here.
-  const left = new Map(oldKeys.filter((k) => k.id !== OPENAI_ACCOUNT).map((k) => [k.id, k.value]));
-  storage.setItem(ACCOUNTS_ENTRY, JSON.stringify(accounts.map((a) => (left.has(a.id) ? { ...a, apiKey: left.get(a.id) } : a))));
+/** Removes the plain copies of one key, when the user removes its account or enters a new key for it. */
+export function dropOldKey(storage: Storage, key: OldKey): void {
+  if (storage.getItem(OPENAI_ENTRY)?.trim() === key.value) storage.removeItem(OPENAI_ENTRY);
+  const accounts = storedAccounts(storage);
+  if (accounts.some((a) => a.id === key.id && 'apiKey' in a)) {
+    storage.setItem(ACCOUNTS_ENTRY, JSON.stringify(accounts.map(({ apiKey, ...rest }) => (rest.id === key.id || !apiKey ? rest : { ...rest, apiKey }))));
+  }
 }
 
 export function eraseOldKeys(storage: Storage): void {

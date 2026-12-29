@@ -1,10 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   BarChart3,
   CheckCircle2,
   Coins,
@@ -16,12 +13,12 @@ import {
   Server,
   Sliders,
   Sparkles,
-  XCircle,
   Zap,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { CompactAgentCard } from '../components/AgentCard';
-import { WEEKLY_USAGE_BARS } from '../data/mockData';
+import { TaskStatusIcon } from '../components/TaskStatusIcon';
+import { Period, greeting, lastSevenDays, runsIn, tokensOf } from '../core/usage';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -30,21 +27,25 @@ export const DashboardView: React.FC = () => {
     toggleAgentEnabled,
     setActiveView,
     tasks,
+    openTask,
+    runs,
     searchQuery,
     setSearchQuery,
-    showToast,
   } = useOrchestrator();
 
   const [showAllAgents, setShowAllAgents] = useState(false);
-  const [usageFilter, setUsageFilter] = useState('This Week');
+  const [usageFilter, setUsageFilter] = useState<Period>('This Week');
 
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCliCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
 
-  const totalTasks = tasks.length;
-  const totalTokens = tasks.reduce((sum, t) => sum + t.tokens, 0);
-  const totalRequests = agents.reduce((sum, a) => sum + a.rpdUsed, 0);
-  const totalSpend = agents.reduce((sum, a) => sum + (a.spendUsed ?? 0), 0);
+  const totalTasks = tasks.filter((t) => !t.demo).length;
+  const shownRuns = runsIn(runs, usageFilter);
+  const totalRequests = shownRuns.length;
+  const failedRequests = shownRuns.filter((r) => !r.ok).length;
+  const tokens = tokensOf(shownRuns);
+  const paidRequests = shownRuns.filter((r) => r.paid).length;
+  const bars = lastSevenDays(runs);
 
   const filteredAgents = agents.filter(
     (a) =>
@@ -53,7 +54,7 @@ export const DashboardView: React.FC = () => {
   );
   const visibleAgents = showAllAgents ? filteredAgents : filteredAgents.slice(0, 4);
 
-  const maxBar = Math.max(1, ...WEEKLY_USAGE_BARS.map((b) => b.requests));
+  const maxBar = Math.max(1, ...bars.map((b) => b.requests));
 
   return (
     <div className="space-y-5">
@@ -62,7 +63,7 @@ export const DashboardView: React.FC = () => {
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight">Dashboard</h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
-            Unified control center for local AI CLIs, quota rotation, and failover telemetry.
+            Your AIs, what they did and how much of their limits is left.
           </p>
         </div>
         <div className="relative w-full sm:w-80">
@@ -92,10 +93,10 @@ export const DashboardView: React.FC = () => {
             <div>
               <h2 className="text-[18px] font-semibold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#A36AFF]" />
-                Good Evening, {userName}!
+                {greeting()}, {userName}!
               </h2>
               <p className="text-[13px] text-[var(--color-text-muted)] mt-0.5 max-w-md">
-                Your AI Agent Fleet is ready. Create, route, and run multi-step tasks across your local CLIs and APIs.
+                {readyCount ? `${readyCount} of your AIs ${readyCount === 1 ? 'is' : 'are'} ready.` : 'No AI is ready yet. Sign in to a tool or add a key in Agents & Accounts.'}
               </p>
               <div className="flex items-center gap-2.5 mt-3.5">
                 <button
@@ -155,8 +156,8 @@ export const DashboardView: React.FC = () => {
               <Coins className="w-4 h-4" />
             </div>
             <div>
-              <div className="font-mono text-[18px] font-semibold">${totalSpend.toFixed(2)}</div>
-              <div className="text-[11px] text-[var(--color-text-muted)]">Total Spend</div>
+              <div className="font-mono text-[18px] font-semibold">{runsIn(runs, 'Last 30 Days').filter((r) => r.paid).length}</div>
+              <div className="text-[11px] text-[var(--color-text-muted)]">Paid requests, 30 days</div>
             </div>
           </div>
         </div>
@@ -232,8 +233,7 @@ export const DashboardView: React.FC = () => {
               <select
                 value={usageFilter}
                 onChange={(e) => {
-                  setUsageFilter(e.target.value);
-                  showToast(`Usage filter: ${e.target.value}`);
+                  setUsageFilter(e.target.value as Period);
                 }}
                 aria-label="Usage timeframe"
                 className="px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[11px] focus:outline-none"
@@ -247,29 +247,19 @@ export const DashboardView: React.FC = () => {
             {/* 3 Mini KPIs */}
             <div className="grid grid-cols-3 gap-2">
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">Requests (RPD)</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">{totalRequests} / 10k</div>
-                <div className="h-1 rounded-full bg-[var(--color-input)] mt-1.5">
-                  <div
-                    className="h-full rounded-full bg-[#8755F5]"
-                    style={{ width: `${Math.min(100, Math.round((totalRequests / 10000) * 100))}%` }}
-                  />
-                </div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">Requests</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">{totalRequests}</div>
+                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">{failedRequests ? `${failedRequests} not finished` : 'all finished'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
                 <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">{totalTokens.toLocaleString()}</div>
-                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">Session</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">{tokens.total.toLocaleString()}</div>
+                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">{tokens.unknown ? `${tokens.unknown} not reported` : 'as reported'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">Spend</div>
-                <div className="font-mono text-[13px] font-semibold mt-0.5">${totalSpend.toFixed(2)} / $50</div>
-                <div className="h-1 rounded-full bg-[var(--color-input)] mt-1.5">
-                  <div
-                    className="h-full rounded-full bg-[#438FEA]"
-                    style={{ width: `${Math.min(100, Math.round((totalSpend / 50) * 100))}%` }}
-                  />
-                </div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">Paid requests</div>
+                <div className="font-mono text-[13px] font-semibold mt-0.5">{paidRequests}</div>
+                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">billed by provider</div>
               </div>
             </div>
 
@@ -278,7 +268,7 @@ export const DashboardView: React.FC = () => {
               <div className="p-3 rounded-xl bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
                 <div className="text-[11px] font-medium mb-3">Requests by Day</div>
                 <div className="h-28 flex items-end justify-between gap-1.5">
-                  {WEEKLY_USAGE_BARS.map((bar, idx) => (
+                  {bars.map((bar, idx) => (
                     <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                       <div
                         className="w-full rounded-t-md bg-gradient-to-t from-[#8755F5] to-[#A36AFF] transition-all"
@@ -294,18 +284,19 @@ export const DashboardView: React.FC = () => {
               <div className="p-3 rounded-xl bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] flex flex-col justify-between">
                 <div className="text-[11px] font-medium">Agent Usage</div>
                 {(() => {
-                  const chartAgents = [
-                    { id: 'agy-cli', color: '#8755F5', textClass: 'text-[#A36AFF]' },
-                    { id: 'claude-cli', color: '#16C784', textClass: 'text-[#16C784]' },
-                    { id: 'chatgpt-cli', color: '#438FEA', textClass: 'text-[#438FEA]' },
-                    { id: 'gemini-cli', color: '#F4B740', textClass: 'text-[#F4B740]' },
+                  const colors = [
+                    { color: '#8755F5', textClass: 'text-[#A36AFF]' },
+                    { color: '#16C784', textClass: 'text-[#16C784]' },
+                    { color: '#438FEA', textClass: 'text-[#438FEA]' },
+                    { color: '#F4B740', textClass: 'text-[#F4B740]' },
                   ];
-                  const shares = chartAgents.map((ca) => {
-                    const ag = agents.find((a) => a.id === ca.id);
-                    const used = ag?.rpdUsed ?? 0;
-                    const pct = totalRequests > 0 ? Math.round((used / totalRequests) * 100) : 0;
-                    return { ...ca, pct };
-                  });
+                  const counts = new Map<string, number>();
+                  for (const r of shownRuns) counts.set(r.agentId, (counts.get(r.agentId) ?? 0) + 1);
+                  const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+                  // The fourth colour is for all the others together, so that the ring always closes.
+                  const rest = sorted.slice(3).reduce((sum, [, n]) => sum + n, 0);
+                  const parts: [string, number][] = sorted.length > 4 ? [...sorted.slice(0, 3), ['others', rest]] : sorted;
+                  const shares = parts.map(([id, n], i) => ({ ...colors[i], id, pct: (n / totalRequests) * 100 }));
                   let offset = 0;
 
                   return (
@@ -323,6 +314,7 @@ export const DashboardView: React.FC = () => {
                                 cx="18"
                                 cy="18"
                                 r="14"
+                                pathLength={100}
                                 fill="none"
                                 stroke={s.color}
                                 strokeWidth="4"
@@ -333,14 +325,15 @@ export const DashboardView: React.FC = () => {
                           })}
                         </svg>
                         <div className="absolute inset-0 flex items-center justify-center font-mono text-[10px] font-semibold">
-                          {totalTokens > 0 ? totalTokens.toLocaleString() : '0'}
+                          {totalRequests}
                         </div>
                       </div>
                       <div className="space-y-0.5 text-[10px] font-mono">
+                        {shares.length === 0 && <div className="text-center text-[var(--color-text-muted)]">No requests yet</div>}
                         {shares.map((s) => (
                           <div key={s.id} className="flex justify-between">
                             <span className={s.textClass}>• {s.id}</span>
-                            <span>{s.pct}%</span>
+                            <span>{Math.round(s.pct)}%</span>
                           </div>
                         ))}
                       </div>
@@ -359,7 +352,7 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[14px] font-semibold flex items-center gap-1.5">
                 <Activity className="w-4 h-4 text-[#A36AFF]" />
-                Live Routing Activity
+                Activity
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-elevated)] text-[var(--color-text-muted)] border border-[var(--color-border-hairline)] font-mono text-[11px]">
                 {tasks.length > 0 ? `${tasks.length} logged` : 'Idle'}
@@ -368,13 +361,16 @@ export const DashboardView: React.FC = () => {
 
             {tasks.length === 0 ? (
               <div className="text-[12px] text-[var(--color-text-muted)] py-3">
-                No routing activity yet. Link an account in Agents & Accounts and run a task to see live routing traces.
+                Nothing has run yet.
               </div>
             ) : (
               <div className="space-y-2 font-mono text-[11px]">
                 {tasks.slice(0, 3).map((t) => (
-                  <div key={t.id} className="flex items-center justify-between text-[#16C784]">
-                    <span className="truncate">✓ {t.title}</span>
+                  <div key={t.id} className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <TaskStatusIcon status={t.status} />
+                      <span className="truncate">{t.demo ? `Demo: ${t.title}` : t.title}</span>
+                    </span>
                     <span className="text-[var(--color-text-muted)] shrink-0 ml-2">{t.durationSec}s</span>
                   </div>
                 ))}
@@ -403,16 +399,15 @@ export const DashboardView: React.FC = () => {
                 {tasks.slice(0, 3).map((task) => (
                 <button
                   key={task.id}
-                  onClick={() => setActiveView('tasks')}
+                  onClick={() => {
+                    openTask(task.id);
+                    setActiveView('tasks');
+                  }}
                   className="w-full text-left p-3 rounded-xl bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-subtle)] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-medium truncate">{task.title}</span>
-                    {task.status === 'Failed' ? (
-                      <XCircle className="w-4 h-4 text-[#F05868] shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 text-[#16C784] shrink-0" />
-                    )}
+                    <span className="text-[13px] font-medium truncate">{task.demo ? `Demo: ${task.title}` : task.title}</span>
+                    <TaskStatusIcon status={task.status} />
                   </div>
                   <div className="flex items-center gap-2 mt-1.5">
                     <span className="px-2 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] text-[10px] font-medium">
@@ -424,9 +419,9 @@ export const DashboardView: React.FC = () => {
                       task.status === 'Failed' ? 'text-[#F05868]' : 'text-[var(--color-text-muted)]'
                     }`}
                   >
-                    {task.status === 'Failed'
-                      ? `Failed • ${task.errorReason}`
-                      : `${task.stepsCount} steps • ${task.durationSec}s • ${task.tokens.toLocaleString()} tokens`}
+                    {task.errorReason
+                      ? `${task.status} • ${task.errorReason}`
+                      : `${task.stepsCount} step${task.stepsCount === 1 ? '' : 's'} • ${task.durationSec}s • ${task.tokens === undefined ? 'tokens not reported' : `${task.tokens.toLocaleString()} tokens`}`}
                   </div>
                 </button>
               ))}

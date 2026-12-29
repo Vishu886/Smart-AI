@@ -1,147 +1,118 @@
 import React, { useState } from 'react';
-import {
-  CheckCircle2,
-  ExternalLink,
-  KeyRound,
-  Plus,
-  RefreshCw,
-  UserPlus,
-} from 'lucide-react';
+import { ExternalLink, KeyRound, Plus, RefreshCw } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
-import { TierBadge } from '../components/AgentCard';
-import { verifyRealApiKey } from '../utils/realBridge';
+import { KEY_PROVIDERS } from '../context/useAccounts';
+import { AccountSelect, StatusBadge, TierBadge } from '../components/AgentCard';
+import { ModelPicker } from '../components/ModelPicker';
+import { binaryName } from '../core/agentStatus';
+import type { AIAgent } from '../types/orchestrator';
 
-export const AccountsView: React.FC = () => {
-  const {
-    accounts,
-    addAccount,
-    removeAccount,
-    reauthAccount,
-    connectRealOAuth,
-    verifyOpenAiAccount,
-    testOllamaConnection,
-    syncLocalEnvironment,
-    oldKeysLeft,
-    forgetOldKeys,
-    ollamaUrl,
-    autoRotateAccounts,
-    setAutoRotateAccounts,
-    showToast,
-  } = useOrchestrator();
+const BUTTON =
+  'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer disabled:opacity-50';
+const PRIMARY = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer disabled:opacity-50';
+const FIELD = 'px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none';
 
-  const [openAiInput, setOpenAiInput] = useState('');
-  const [ollamaInput, setOllamaInput] = useState(ollamaUrl || 'http://localhost:11434');
-  const [verifyingOpenAi, setVerifyingOpenAi] = useState(false);
-  const [testingOllama, setTestingOllama] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newProvider, setNewProvider] = useState<'agy-cli' | 'claude-cli' | 'chatgpt-cli' | 'gemini-cli'>('agy-cli');
-  const [newEmail, setNewEmail] = useState('');
-  const [newApiKey, setNewApiKey] = useState('');
-  const [verifyingNew, setVerifyingNew] = useState(false);
+const canUseKey = (id: string) => KEY_PROVIDERS.some((p) => p.agentId === id);
 
-  const openAiSaved = accounts.some((a) => a.providerId === 'openai-api' && a.hasKey);
+const KeyForm: React.FC<{ agentId: string; onClose: () => void }> = ({ agentId: initial, onClose }) => {
+  const { addKey } = useOrchestrator();
+  const [agentId, setAgentId] = useState(initial);
+  const [label, setLabel] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [checking, setChecking] = useState(false);
 
-  const handleQuickAdd = (providerId: 'agy-cli' | 'claude-cli' | 'chatgpt-cli' | 'gemini-cli') => {
-    setNewProvider(providerId);
-    setNewEmail('');
-    setNewApiKey('');
-    setShowAddModal(true);
-  };
-
-  const handleSubmitNewAccount = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmail.trim()) return;
-    const providerNames: Record<string, string> = {
-      'agy-cli': 'Antigravity',
-      'claude-cli': 'Claude Code',
-      'chatgpt-cli': 'ChatGPT / Codex',
-      'gemini-cli': 'Gemini CLI',
-    };
-
-    const verifyProvider: 'gemini' | 'openai' | 'anthropic' =
-      newProvider === 'claude-cli'
-        ? 'anthropic'
-        : newProvider === 'chatgpt-cli'
-        ? 'openai'
-        : 'gemini';
-
-    if (newApiKey.trim()) {
-      setVerifyingNew(true);
-      const check = await verifyRealApiKey(verifyProvider, newApiKey.trim());
-      setVerifyingNew(false);
-      if (!check.ok) {
-        showToast(`Key verification failed (${check.error}). Check your API/Auth key.`);
-        return;
-      }
-    }
-
-    const added = await addAccount({
-      label: newEmail.trim(),
-      emailOrHandle: newEmail.trim(),
-      providerId: newProvider,
-      providerName: providerNames[newProvider],
-      tier: 'FREE',
-      authStatus: 'Authenticated',
-      remainingPct: 100,
-      resetIn: newApiKey.trim() ? 'Live Key' : 'CLI Only',
-    }, newApiKey.trim() || undefined);
-    if (!added) return;
-    setNewApiKey('');
-    setShowAddModal(false);
-  };
-
-  const handleVerifyOpenAi = async () => {
-    setVerifyingOpenAi(true);
-    if (await verifyOpenAiAccount(openAiInput)) setOpenAiInput('');
-    setVerifyingOpenAi(false);
-  };
-
-  const handleTestOllama = async () => {
-    setTestingOllama(true);
-    await testOllamaConnection(ollamaInput);
-    setTestingOllama(false);
+    if (!apiKey.trim() || checking) return;
+    setChecking(true);
+    const ok = await addKey(agentId, label, apiKey.trim());
+    setChecking(false);
+    if (ok) onClose();
   };
 
   return (
+    <form onSubmit={submit} className="p-4 rounded-xl bg-[var(--color-card)] border border-[#8755F5] space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-[14px] font-semibold">Add an API key</h3>
+        <button type="button" onClick={onClose} className="text-[12px] text-[var(--color-text-muted)] hover:text-white cursor-pointer">
+          Cancel
+        </button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <select value={agentId} onChange={(e) => setAgentId(e.target.value)} aria-label="Provider" className={FIELD}>
+          {KEY_PROVIDERS.map((p) => (
+            <option key={p.agentId} value={p.agentId}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Name for this key (optional)" aria-label="Name for this key" className={FIELD} />
+        <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste the key" aria-label="API key" autoComplete="off" className={`${FIELD} font-mono`} />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[11px] text-[var(--color-text-muted)]">
+          The key is checked with the provider, then stored encrypted. Requests made with it are billed by the provider.
+        </span>
+        <button type="submit" disabled={checking || !apiKey.trim()} className={`${PRIMARY} shrink-0`}>
+          {checking ? 'Checking...' : 'Check & save'}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const OllamaAddress: React.FC = () => {
+  const { settings, testOllama } = useOrchestrator();
+  const [url, setUrl] = useState(settings.ollamaUrl);
+  const [testing, setTesting] = useState(false);
+  const test = async () => {
+    setTesting(true);
+    await testOllama(url.trim());
+    setTesting(false);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Ollama address" className={`${FIELD} font-mono flex-1 min-w-0`} />
+      <button onClick={test} disabled={testing} className={BUTTON}>
+        <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
+        Test
+      </button>
+    </div>
+  );
+};
+
+export const AccountsView: React.FC = () => {
+  const { agents, accounts, removeAccount, testAccount, signIn, setAgentActiveAccount, setAgentModel, syncLocalEnvironment, oldKeysLeft, forgetOldKeys } = useOrchestrator();
+  const [keyFor, setKeyFor] = useState<string | null>(null);
+
+  const stateText = (ag: AIAgent) =>
+    ag.id === 'ollama-local'
+      ? 'Free, runs on this computer'
+      : ag.status === 'MISSING_CLI'
+      ? `The program "${binaryName(ag.id)}" was not found on this computer`
+      : ag.status === 'NEEDS_LOGIN'
+      ? ag.tier === 'PAID'
+        ? 'No key yet • pay per use'
+        : 'Sign in to the tool first'
+      : ag.tier === 'PAID'
+      ? 'Key saved • pay per use'
+      : ag.provider;
+
+  return (
     <div className="space-y-5">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-tight">Accounts & One-Click Login</h1>
-          <p className="text-[12px] text-[var(--color-text-muted)]">
-            Link real OAuth CLI sessions, verify live OpenAI/Ollama endpoints, and configure quota rotation.
-          </p>
+          <h1 className="text-[20px] font-semibold tracking-tight">Agents & Accounts</h1>
+          <p className="text-[12px] text-[var(--color-text-muted)]">Choose the account and the model each AI works with.</p>
         </div>
-
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={syncLocalEnvironment}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-card)] hover:bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
-          >
+          <button onClick={syncLocalEnvironment} className={BUTTON}>
             <RefreshCw className="w-3.5 h-3.5 text-[#16C784]" />
             Sync Real CLIs
           </button>
-
-          <button
-            onClick={() => setAutoRotateAccounts(!autoRotateAccounts)}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
-          >
-            <span>Auto-Rotate Accounts on Limit</span>
-            <span
-              className={`w-4 h-4 rounded flex items-center justify-center ${
-                autoRotateAccounts ? 'bg-[#8755F5] text-white' : 'bg-[var(--color-input)]'
-              }`}
-            >
-              {autoRotateAccounts && <CheckCircle2 className="w-3 h-3" />}
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleQuickAdd('agy-cli')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium transition-colors cursor-pointer"
-          >
+          <button onClick={() => setKeyFor(KEY_PROVIDERS[0].agentId)} className={PRIMARY}>
             <Plus className="w-3.5 h-3.5" />
-            Connect Provider
+            Add API key
           </button>
         </div>
       </div>
@@ -153,326 +124,95 @@ export const AccountsView: React.FC = () => {
             computer has no encrypted store to move {oldKeysLeft === 1 ? 'it' : 'them'} to. You can erase the old copy. The
             app then asks for the key again after each start.
           </p>
-          <button
-            onClick={forgetOldKeys}
-            className="px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer"
-          >
+          <button onClick={forgetOldKeys} className={BUTTON}>
             Erase old keys
           </button>
         </div>
       )}
 
-      {/* Add Account Inline Form */}
-      {showAddModal && (
-        <form
-          onSubmit={handleSubmitNewAccount}
-          className="p-4 rounded-xl bg-[var(--color-card)] border border-[#8755F5] space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-[14px] font-semibold">Link Real Provider Account</h3>
-            <button
-              type="button"
-              onClick={() => setShowAddModal(false)}
-              className="text-[12px] text-[var(--color-text-muted)] hover:text-white cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <select
-              value={newProvider}
-              onChange={(e) => setNewProvider(e.target.value as typeof newProvider)}
-              aria-label="Provider"
-              className="px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px]"
-            >
-              <option value="agy-cli">Antigravity (agy)</option>
-              <option value="claude-cli">Claude Code / Anthropic</option>
-              <option value="chatgpt-cli">ChatGPT / OpenAI</option>
-              <option value="gemini-cli">Gemini CLI / Google AI</option>
-            </select>
-            <input
-              type="text"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="Account email or label (e.g. name@gmail.com)"
-              className="px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
-            />
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={newApiKey}
-                onChange={(e) => setNewApiKey(e.target.value)}
-                placeholder="Paste API / Auth Key (AIza..., sk-...)"
-                aria-label="API or Auth Key"
-                className="flex-1 px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => connectRealOAuth(newProvider)}
-                className="px-2.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] whitespace-nowrap cursor-pointer"
-              >
-                Get Key
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-[var(--color-text-muted)]">
-              Paste your API/Auth key above so Smart AI can verify it live and run real prompts.
-            </span>
-            <button
-              type="submit"
-              disabled={verifyingNew}
-              className="px-4 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] disabled:opacity-50 text-white text-[12px] font-medium cursor-pointer shrink-0"
-            >
-              {verifyingNew ? 'Verifying Key...' : 'Verify & Link Account'}
-            </button>
-          </div>
-        </form>
-      )}
+      {keyFor && <KeyForm key={keyFor} agentId={keyFor} onClose={() => setKeyFor(null)} />}
 
-      {/* Provider Cards Grid (3x2) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {/* Antigravity */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
+        {agents.map((ag) => (
+          <div key={ag.id} className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col gap-3">
             <div>
-              <h3 className="text-[14px] font-semibold">Antigravity (agy)</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
-                Browser OAuth • {accounts.filter((a) => a.providerId === 'agy-cli').length} accounts connected
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[14px] font-semibold truncate">{ag.name}</h3>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <TierBadge tier={ag.tier} label={ag.planLabel} />
+                  <StatusBadge status={ag.status} limitedUntil={ag.limitedUntil} />
+                </span>
+              </div>
+              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">{stateText(ag)}</p>
             </div>
-            <TierBadge tier="FREE" />
-          </div>
-          <button
-            onClick={() => handleQuickAdd('agy-cli')}
-            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Add Another Account
-          </button>
-        </div>
-
-        {/* Claude Code */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-[14px] font-semibold">Claude Code (claude)</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
-                Browser OAuth • {accounts.filter((a) => a.providerId === 'claude-cli').length} accounts connected
-              </p>
+            <AccountSelect agent={ag} accounts={accounts} onSelect={(id) => setAgentActiveAccount(ag.id, id)} />
+            <ModelPicker agent={ag} onChange={(model) => setAgentModel(ag.id, model)} />
+            <div className="mt-auto flex gap-2">
+              {ag.id === 'ollama-local' && <OllamaAddress />}
+              {ag.id !== 'ollama-local' && ag.tier !== 'PAID' && (
+                <button onClick={() => signIn(ag.id)} className={`${ag.status === 'NEEDS_LOGIN' ? PRIMARY : BUTTON} flex-1`}>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Sign in
+                </button>
+              )}
+              {canUseKey(ag.id) && (
+                <button onClick={() => setKeyFor(ag.id)} className={`${ag.tier === 'PAID' && ag.status === 'NEEDS_LOGIN' ? PRIMARY : BUTTON} flex-1`}>
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Add key
+                </button>
+              )}
             </div>
-            <TierBadge tier="FREE" />
           </div>
-          <button
-            onClick={() => handleQuickAdd('claude-cli')}
-            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Add Another Account
-          </button>
-        </div>
-
-        {/* ChatGPT / Codex */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-[14px] font-semibold">ChatGPT / Codex (codex)</h3>
-              <p className="text-[12px] text-[#F4B740] mt-0.5">Session expired • Sign in required</p>
-            </div>
-            <TierBadge tier="FREE" />
-          </div>
-          <button
-            onClick={() => {
-              const expired = accounts.find((a) => a.providerId === 'chatgpt-cli');
-              if (expired) {
-                reauthAccount(expired.id);
-              } else {
-                connectRealOAuth('chatgpt-cli');
-              }
-            }}
-            className="w-full py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            One-Click Browser OAuth
-          </button>
-        </div>
-
-        {/* Gemini CLI */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-[14px] font-semibold">Gemini CLI</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">
-                Google OAuth • {accounts.filter((a) => a.providerId === 'gemini-cli').length} account active
-              </p>
-            </div>
-            <TierBadge tier="FREE" />
-          </div>
-          <button
-            onClick={() => handleQuickAdd('gemini-cli')}
-            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Add Another Account
-          </button>
-        </div>
-
-        {/* OpenAI API (Real verification) */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-[14px] font-semibold">OpenAI API</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">{openAiSaved ? 'Key saved' : 'No key yet'} • pay per use</p>
-            </div>
-            <TierBadge tier="PAID" />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <KeyRound className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                value={openAiInput}
-                onChange={(e) => setOpenAiInput(e.target.value)}
-                placeholder={openAiSaved ? 'Key saved. Paste a new one to replace it' : 'sk-proj-...'}
-                aria-label="OpenAI API Key"
-                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:outline-none focus:border-[#8755F5]"
-              />
-            </div>
-            <button
-              onClick={handleVerifyOpenAi}
-              disabled={verifyingOpenAi}
-              className="px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer disabled:opacity-50"
-            >
-              {verifyingOpenAi ? 'Checking...' : 'Verify'}
-            </button>
-          </div>
-        </div>
-
-        {/* Ollama Local (Real endpoint test) */}
-        <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
-            <div className="min-w-0 flex-1 pr-2">
-              <h3 className="text-[14px] font-semibold">Ollama Local</h3>
-              <input
-                type="text"
-                value={ollamaInput}
-                onChange={(e) => setOllamaInput(e.target.value)}
-                aria-label="Ollama Endpoint URL"
-                className="w-full mt-1 px-2 py-1 rounded bg-[var(--color-input)] border border-[var(--color-border-subtle)] font-mono text-[11px] text-[var(--color-text-muted)] focus:outline-none focus:border-[#8755F5]"
-              />
-            </div>
-            <TierBadge tier="LOCAL" />
-          </div>
-          <button
-            onClick={handleTestOllama}
-            disabled={testingOllama}
-            className="w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${testingOllama ? 'animate-spin' : ''}`} />
-            {testingOllama ? 'Testing...' : 'Test Local Endpoint'}
-          </button>
-        </div>
+        ))}
       </div>
 
-      {/* Connected Accounts & Remaining Usage Table */}
       <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-[14px] font-semibold">Connected Accounts & Remaining Usage</h3>
-          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-            {accounts.length} active • {autoRotateAccounts ? 'Auto-rotate enabled' : 'Manual rotation'}
-          </span>
-        </div>
-
+        <h3 className="text-[14px] font-semibold">Sign-ins & keys</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-[var(--color-border-subtle)] text-[var(--color-text-muted)] text-[11px]">
-                <th className="py-2 px-3 font-medium">Account Label / Email</th>
-                <th className="py-2 px-3 font-medium">Provider</th>
-                <th className="py-2 px-3 font-medium">Tier</th>
-                <th className="py-2 px-3 font-medium">Auth Status</th>
-                <th className="py-2 px-3 font-medium">Usage Remaining</th>
-                <th className="py-2 px-3 font-medium">Order</th>
-                <th className="py-2 px-3 font-medium">Actions</th>
+                {['Name', 'Used by', 'Kind', 'State', 'Actions'].map((h) => (
+                  <th key={h} className="py-2 px-3 font-medium">
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-subtle)]">
+              {accounts.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-4 px-3 text-center text-[var(--color-text-muted)]">
+                    Nothing found yet. Sign in to a tool, or add a key.
+                  </td>
+                </tr>
+              )}
               {accounts.map((acct) => {
-                const statusColor =
-                  acct.authStatus === 'Authenticated'
-                    ? 'text-[#16C784]'
-                    : acct.authStatus === 'Cooldown'
-                    ? 'text-[#F4B740]'
-                    : 'text-[#F05868]';
-                const barColor =
-                  acct.remainingPct > 50
-                    ? 'bg-[#16C784]'
-                    : acct.remainingPct > 15
-                    ? 'bg-[#F4B740]'
-                    : 'bg-[#F05868]';
-
+                const isKey = acct.tier === 'PAID';
+                const missing = isKey && !acct.hasKey;
                 return (
                   <tr key={acct.id} className="hover:bg-[var(--color-elevated)]/40">
-                    <td className="py-2.5 px-3 font-mono text-[12px]">
-                      <span>{acct.label}</span>
-                      {acct.isReal && (
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[#0F2924] text-[#16C784] text-[9px]">
-                          LINKED
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-[var(--color-text-muted)] font-mono text-[11px]">
-                      {acct.providerId}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <TierBadge tier={acct.tier} label={acct.planLabel} />
-                    </td>
-                    <td className={`py-2.5 px-3 font-medium ${statusColor}`}>
-                      {acct.authStatus === 'Cooldown'
-                        ? `Cooldown ${acct.cooldownSeconds ?? 18}s`
-                        : acct.authStatus}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      {acct.authStatus === 'Expired' ? (
-                        <span className="text-[var(--color-text-muted)] font-mono">—</span>
-                      ) : (
-                        <div className="flex items-center gap-2.5 min-w-[160px]">
-                          <div className="flex-1 h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${barColor}`}
-                              style={{ width: `${acct.remainingPct}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                            {acct.remainingPct}% ({acct.resetIn})
-                          </span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px]">#{acct.order}</td>
+                    <td className="py-2.5 px-3 font-mono">{acct.label}</td>
+                    <td className="py-2.5 px-3 text-[var(--color-text-muted)] font-mono text-[11px]">{acct.providerId}</td>
+                    <td className="py-2.5 px-3">{isKey ? 'API key' : `Sign-in of the tool${acct.planLabel ? ` • ${acct.planLabel}` : ''}`}</td>
+                    <td className={`py-2.5 px-3 ${missing ? 'text-[#F4B740]' : 'text-[#16C784]'}`}>{missing ? 'Key has to be entered again' : isKey ? 'Saved' : 'Found'}</td>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center gap-3 text-[11px]">
-                        {acct.authStatus === 'Authenticated' ? (
-                          <button
-                            onClick={() => showToast(`Verified ${acct.label} (${acct.remainingPct}% left)`)}
-                            className="text-[#A36AFF] hover:underline cursor-pointer"
-                          >
+                        {isKey && !missing && (
+                          <button onClick={() => testAccount(acct.id)} className="text-[#A36AFF] hover:underline cursor-pointer">
                             Test
                           </button>
-                        ) : (
-                          <button
-                            onClick={() => reauthAccount(acct.id)}
-                            className="text-[#A36AFF] hover:underline cursor-pointer"
-                          >
-                            {acct.authStatus === 'Expired' ? 'Sign In' : 'Re-auth'}
+                        )}
+                        {missing && canUseKey(acct.providerId) && (
+                          <button onClick={() => setKeyFor(acct.providerId)} className="text-[#A36AFF] hover:underline cursor-pointer">
+                            Enter key
                           </button>
                         )}
-                        <button
-                          onClick={() => removeAccount(acct.id)}
-                          className="text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer"
-                        >
-                          Remove
-                        </button>
+                        {isKey && (
+                          <button onClick={() => removeAccount(acct.id)} className="text-[var(--color-text-muted)] hover:text-[#F05868] cursor-pointer">
+                            Remove
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

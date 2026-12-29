@@ -1,3 +1,6 @@
+import { runDemo, stopDemo } from '../core/demo';
+import { eraseVersion1, fromVersion1, loadFromStorage, cleanState, STATE_ENTRY, SavedState } from '../core/savedState';
+
 export interface DiscoveredMcp {
   id: string;
   name: string;
@@ -63,6 +66,10 @@ export interface RunResult {
   tokensOut?: number;
   costUsd?: number;
   sessionId?: string;
+  /** The answer reached the longest length the API allows */
+  tooLong?: boolean;
+  /** What the tool itself said about its limit. `resetsAt` is in ms. */
+  limit?: { reached: boolean; resetsAt?: number; usedPct?: number; window?: '5h' | 'weekly' };
 }
 
 export interface KeysInfo {
@@ -84,6 +91,8 @@ export interface LiveUsageResult {
   } | null;
   claude?: {
     plan: string;
+    /** Counted from the local history against assumed allowances */
+    estimated?: boolean;
     fiveHourRemainingPct: number;
     fiveHourResetIn: string;
     fiveHourResetIso?: string | null;
@@ -107,6 +116,8 @@ export interface RunRequest {
   folderPath?: string;
   endpointUrl?: string;
   timeoutSec?: number;
+  /** Only when the user allowed it. Without it the tools may read, but not change files. */
+  mayEdit?: boolean;
 }
 
 type Answer<T = object> = { ok: boolean; error?: string } & T;
@@ -128,8 +139,8 @@ interface SmartAiElectronApi {
   onAgentStream: (cb: (evt: AgentStreamEvent) => void) => () => void;
   saveHandover: (p: { content: string; folderPath: string }) => Promise<Answer<{ path?: string }>>;
   selectFolder: () => Promise<string | null>;
-  loadDiskState: () => Promise<Record<string, unknown> | null>;
-  saveDiskState: (data: Record<string, unknown>) => Promise<Answer>;
+  loadDiskState: () => Promise<{ state?: unknown; oldUserName?: string; problem?: string; error?: string }>;
+  saveDiskState: (data: SavedState) => Promise<Answer>;
 }
 
 declare global {
@@ -162,7 +173,18 @@ async function devCall<T>(route: string, body: object = {}): Promise<T | null> {
 
 const NOT_CONNECTED = { ok: false, error: 'Open the desktop app, or start this page with "npm run dev"' };
 
+/**
+ * DEMO mode is decided here, in the one place every request passes. While it is on, no AI, sign-in, scan or web API is
+ * reached.
+ */
+let demo = false;
+export const setDemo = (on: boolean): void => {
+  demo = on;
+};
+const DEMO_OFF = { ok: false, error: 'This is switched off in DEMO mode' };
+
 export async function scanLocalEnvironment(): Promise<LocalEnvScanResult | null> {
+  if (demo) return null;
   const scan = window.smartAi ? await window.smartAi.scanLocalEnv() : await devCall<LocalEnvScanResult>('scan');
   return scan?.binaries ? scan : null;
 }
@@ -174,6 +196,7 @@ export async function saveHandoverToDisk(content: string, folderPath?: string): 
 }
 
 export async function fetchLiveUsage(): Promise<LiveUsageResult | null> {
+  if (demo) return null;
   return window.smartAi ? window.smartAi.getLiveUsage() : devCall<LiveUsageResult>('usage');
 }
 
@@ -200,19 +223,29 @@ export async function eraseSavedStateKeys(): Promise<Answer> {
 }
 
 export async function verifyRealApiKey(provider: KeyProvider, apiKey: string): Promise<Answer<{ count?: number }>> {
+  if (demo) return DEMO_OFF;
   const value = apiKey.trim();
   if (!value) return { ok: false, error: 'The API key is empty' };
   if (window.smartAi) return window.smartAi.verifyApiKey({ provider, value });
   return (await devCall<Answer<{ count?: number }>>('verify', { provider, value })) ?? NOT_CONNECTED;
 }
 
+/** Asks the provider whether a key that is already saved still works. */
+export async function verifySavedKey(id: string): Promise<Answer<{ count?: number }>> {
+  if (demo) return DEMO_OFF;
+  if (window.smartAi) return window.smartAi.verifyApiKey({ id });
+  return (await devCall<Answer<{ count?: number }>>('verify', { id })) ?? NOT_CONNECTED;
+}
+
 export async function listModels(provider: KeyProvider | 'ollama', accountId?: string, endpointUrl?: string): Promise<Answer<{ models?: string[] }>> {
+  if (demo) return DEMO_OFF;
   const p = { provider, accountId, endpointUrl };
   if (window.smartAi) return window.smartAi.listModels(p);
   return (await devCall<Answer<{ models?: string[] }>>('models', p)) ?? NOT_CONNECTED;
 }
 
 export async function testRealOllama(url: string): Promise<Answer<{ models?: string[] }>> {
+  if (demo) return DEMO_OFF;
   if (window.smartAi) return window.smartAi.testOllama({ url });
   return (await devCall<Answer<{ models?: string[] }>>('ollama', { url })) ?? NOT_CONNECTED;
 }
@@ -220,6 +253,7 @@ export async function testRealOllama(url: string): Promise<Answer<{ models?: str
 export const newRunId = (): string => `run-${crypto.randomUUID()}`;
 
 export async function stopRun(runId: string): Promise<void> {
+  if (demo) return stopDemo(runId);
   if (window.smartAi) await window.smartAi.stopRun({ runId });
   else await devCall('stop', { runId });
 }
@@ -229,6 +263,7 @@ export async function stopRun(runId: string): Promise<void> {
  * itself: the tool may already have changed files or used up part of a limit.
  */
 export async function runAgent(request: RunRequest, onEvent: (evt: AgentStreamEvent) => void): Promise<RunResult> {
+  if (demo) return runDemo(request, onEvent);
   if (window.smartAi) {
     const unsubscribe = window.smartAi.onAgentStream((evt) => {
       if (evt.runId === request.runId) onEvent(evt);
@@ -270,9 +305,43 @@ export async function runAgent(request: RunRequest, onEvent: (evt: AgentStreamEv
 }
 
 export async function triggerRealOAuth(providerId: string, forceNew = true): Promise<{ ok: boolean; message: string }> {
+  if (demo) return { ok: false, message: DEMO_OFF.error };
   const p = { providerId, forceNew };
   const res = window.smartAi
     ? await window.smartAi.triggerCliLogin(p)
     : await devCall<{ ok: boolean; message?: string; error?: string }>('login', p);
   return { ok: Boolean(res?.ok), message: res?.message || res?.error || NOT_CONNECTED.error };
+}
+
+export interface LoadedState {
+  state: SavedState;
+  /** Something the user should know about their saved chats */
+  problem?: string;
+}
+
+let mayStore = true;
+
+/** In the desktop app the state is a file, in the browser an entry in its storage. */
+export async function loadState(): Promise<LoadedState> {
+  const found: { state?: unknown; oldUserName?: string; problem?: string; error?: string; locked?: boolean } = window.smartAi
+    ? await window.smartAi.loadDiskState()
+    : loadFromStorage(localStorage);
+  // When reading went wrong nothing may be written, or an empty state would replace the real one.
+  if (found.error || found.locked) mayStore = false;
+  const problem = found.problem ?? found.error;
+  if (found.state) return { state: cleanState(found.state), problem };
+  const state = found.problem || found.error ? cleanState(null) : fromVersion1(localStorage, found.oldUserName);
+  if (!problem && (await storeState(state)).ok) eraseVersion1(localStorage);
+  return { state, problem };
+}
+
+export async function storeState(state: SavedState): Promise<Answer> {
+  if (!mayStore) return { ok: false, error: 'Nothing is saved, because the saved chats could not be read' };
+  if (window.smartAi) return window.smartAi.saveDiskState(state);
+  try {
+    localStorage.setItem(STATE_ENTRY, JSON.stringify(state));
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'The browser has no room left for it. Delete some chats.' };
+  }
 }

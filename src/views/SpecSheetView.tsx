@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { FullAgentStateCard, StatusBadge, TierBadge } from '../components/AgentCard';
+import { AgentUsage, FullAgentStateCard, StatusBadge, TierBadge } from '../components/AgentCard';
 import { AutocompleteComposer } from '../components/AutocompleteComposer';
+import { binaryName } from '../core/agentStatus';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import {
   COLOR_TOKEN_DEFS,
@@ -20,11 +21,12 @@ export const SpecSheetView: React.FC = () => {
     accounts,
     mcps,
     plugins,
-    signInAgent,
+    signIn,
+    setAgentActiveAccount,
+    setActiveView,
     toggleTheme,
     showToast,
   } = useOrchestrator();
-  const [selectedAcctByAgent, setSelectedAcctByAgent] = useState<Record<string, string>>({});
   const [selectedMcp, setSelectedMcp] = useState<string>('');
   const [selectedPlugin, setSelectedPlugin] = useState<string>('');
   const [sandboxPrompt, setSandboxPrompt] = useState<string>('');
@@ -33,14 +35,13 @@ export const SpecSheetView: React.FC = () => {
 
   const getMissingReason = (ag: (typeof agents)[number]) => {
     if (ag.status === 'MISSING_CLI') {
-      const bin = ag.id === 'chatgpt-cli' ? 'codex' : ag.id.replace('-cli', '');
-      return `Missing \`${bin}\` binary in PATH`;
+      return `Missing \`${binaryName(ag.id)}\` binary in PATH`;
     }
     if (ag.status === 'NEEDS_LOGIN') {
       return ag.tier === 'PAID' ? 'Missing API key (add in Accounts)' : 'Sign-in required (Accounts)';
     }
     if (ag.status === 'DISABLED') {
-      return ag.id === 'ollama-local' ? 'Ollama not running on localhost:11434' : 'Disabled by user';
+      return ag.enabled ? 'Ollama is not running' : 'Disabled by user';
     }
     return null;
   };
@@ -73,7 +74,7 @@ export const SpecSheetView: React.FC = () => {
             Component Spec Sheet & Design Tokens
           </h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
-            Dashboard compact cards, all 6 Agent Card states, @MCP & /Plugin popovers, and W3C DTCG token reference.
+            Dashboard compact cards, all 5 Agent Card states, @MCP & /Plugin popovers, and W3C DTCG token reference.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -109,9 +110,6 @@ export const SpecSheetView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {agents.slice(0, 3).map((ag) => {
             const missing = getMissingReason(ag);
-            const leftPct =
-              ag.fiveHourLeftPct ??
-              Math.max(0, Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100));
             return (
               <div
                 key={ag.id}
@@ -122,21 +120,13 @@ export const SpecSheetView: React.FC = () => {
                     <span className="font-semibold truncate">{ag.name}</span>
                     <TierBadge tier={ag.tier} label={ag.planLabel} />
                   </div>
-                  <StatusBadge status={ag.status} cooldownSeconds={ag.cooldownSeconds} compact />
+                  <StatusBadge status={ag.status} limitedUntil={ag.limitedUntil} />
                 </div>
 
                 {missing ? (
                   <div className="font-mono text-[11px] text-[#F4B740]">{missing}</div>
                 ) : (
-                  <>
-                    <div className="flex justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
-                      <span>{ag.fiveHourLeftPct !== undefined ? `5h: ${leftPct}% left` : `RPM ${ag.rpmUsed}/${ag.rpmLimit}`}</span>
-                      <span>{ag.weeklyLeftPct !== undefined ? `Weekly: ${ag.weeklyLeftPct}% left` : `RPD ${ag.rpdUsed}/${ag.rpdLimit}`}</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-[var(--color-input)] overflow-hidden">
-                      <div className="h-full rounded-full bg-[#16C784]" style={{ width: `${leftPct}%` }} />
-                    </div>
-                  </>
+                  <AgentUsage agent={ag} />
                 )}
               </div>
             );
@@ -148,39 +138,15 @@ export const SpecSheetView: React.FC = () => {
       <section className="space-y-2.5">
         <h2 className="text-[14px] font-semibold">02 • Live Agent Card States ({agents.length}/{agents.length})</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {agents.map((ag) => {
-            const agAccounts = accounts.filter((a) => a.providerId === ag.id);
-            const selectedId = selectedAcctByAgent[ag.id] ?? agAccounts[0]?.id;
-            const missing = getMissingReason(ag);
-            const leftPct =
-              ag.fiveHourLeftPct ??
-              Math.max(0, Math.round(((ag.rpdLimit - ag.rpdUsed) / Math.max(1, ag.rpdLimit)) * 100));
-            const metaText =
-              missing ??
-              (ag.status === 'COOLDOWN'
-                ? `Cooldown: ${ag.cooldownSeconds ?? 0}s remaining`
-                : ag.tier === 'PAID' && ag.spendCap !== undefined
-                ? `$${Math.max(0, ag.spendCap - (ag.spendUsed ?? 0)).toFixed(2)} left of $${ag.spendCap.toFixed(2)}/day`
-                : ag.fiveHourLeftPct !== undefined
-                ? `${leftPct}% left • ${ag.fiveHourResetIn ?? 'Ready'}`
-                : `${leftPct}% left • ${ag.rpdUsed}/${ag.rpdLimit} RPD`);
-
-            return (
-              <FullAgentStateCard
-                key={ag.id}
-                name={ag.name}
-                status={ag.status}
-                cooldownSeconds={ag.cooldownSeconds}
-                accounts={agAccounts}
-                selectedAccountId={selectedId}
-                onSelectAccount={(id) => setSelectedAcctByAgent((prev) => ({ ...prev, [ag.id]: id }))}
-                onSignIn={() => signInAgent(ag.id)}
-                missingBinary={ag.id === 'chatgpt-cli' ? 'codex' : ag.id.replace('-cli', '')}
-                progressPct={leftPct}
-                metaText={metaText}
-              />
-            );
-          })}
+          {agents.map((ag) => (
+            <FullAgentStateCard
+              key={ag.id}
+              agent={ag}
+              accounts={accounts}
+              onSelectAccount={(id) => setAgentActiveAccount(ag.id, id)}
+              onSignIn={() => (ag.tier === 'PAID' ? setActiveView('accounts') : signIn(ag.id))}
+            />
+          ))}
         </div>
       </section>
 

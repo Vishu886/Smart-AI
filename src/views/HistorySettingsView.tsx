@@ -1,16 +1,20 @@
 import React from 'react';
-import { CheckCircle2, Clock, Cpu, ShieldCheck, XCircle } from 'lucide-react';
+import { Clock, Cpu, ShieldCheck } from 'lucide-react';
+import { TaskStatusIcon } from '../components/TaskStatusIcon';
+import { POLICIES } from '../core/routing';
+import { ago } from '../core/usage';
+import type { Settings } from '../core/savedState';
 import { useOrchestrator } from '../context/OrchestratorContext';
 
 export const HistoryView: React.FC = () => {
-  const { tasks, setActiveView } = useOrchestrator();
+  const { tasks, openTask, setActiveView } = useOrchestrator();
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-[20px] font-semibold tracking-tight">Execution History</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">
-          Persisted multi-agent task runs, failover events, and token telemetry.
+          The last 200 tasks. Click one to see its plan, log and answers again.
         </p>
       </div>
 
@@ -18,31 +22,32 @@ export const HistoryView: React.FC = () => {
         {tasks.map((task) => (
           <div
             key={task.id}
-            onClick={() => setActiveView('tasks')}
+            onClick={() => {
+              openTask(task.id);
+              setActiveView('tasks');
+            }}
             className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] hover:border-[#8755F5]/60 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                {task.status === 'Failed' ? (
-                  <XCircle className="w-4 h-4 text-[#F05868]" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4 text-[#16C784]" />
-                )}
+                <TaskStatusIcon status={task.status} />
                 <span className="text-[14px] font-semibold">{task.title}</span>
                 <span className="px-2 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] text-[11px] font-medium">
                   {task.agentSummary}
                 </span>
+                {task.demo && <span className="text-[11px] text-[#F4B740]">demo</span>}
               </div>
-              <p className="text-[12px] text-[var(--color-text-muted)]">{task.prompt}</p>
+              <p className="text-[12px] text-[var(--color-text-muted)] line-clamp-3">{task.prompt}</p>
+              {task.errorReason && <p className="text-[12px] text-[#F4B740]">{task.status}: {task.errorReason}</p>}
             </div>
 
             <div className="flex items-center gap-4 font-mono text-[11px] text-[var(--color-text-muted)] shrink-0">
-              <span>{task.stepsCount} steps</span>
+              <span>{task.stepsCount} step{task.stepsCount === 1 ? '' : 's'}</span>
               <span>{task.durationSec}s</span>
-              <span>{task.tokens.toLocaleString()} tok</span>
+              <span>{task.tokens === undefined ? 'tokens not reported' : `${task.tokens.toLocaleString()} tok`}</span>
               <span className="inline-flex items-center gap-1">
                 <Clock className="w-3 h-3" />
-                {task.timestamp}
+                {ago(task.at)}
               </span>
             </div>
           </div>
@@ -52,123 +57,123 @@ export const HistoryView: React.FC = () => {
   );
 };
 
-export const SettingsView: React.FC = () => {
-  const {
-    appMode,
-    setAppMode,
-    routingPolicy,
-    setRoutingPolicy,
-    autoRotateAccounts,
-    setAutoRotateAccounts,
-    cooldownWindowSec,
-    setCooldownWindowSec,
-    showToast,
-  } = useOrchestrator();
+const INPUT = 'w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]';
 
-  const handleSave = () => {
-    localStorage.setItem('smart_ai_cooldown_sec', String(cooldownWindowSec));
-    showToast('Settings saved');
-  };
+/** A number that is taken over when the user leaves the field, so that typing "600" does not set 6 and 60 on the way. */
+const NumberField: React.FC<{ label: string; hint: string; value: number; min: number; max: number; onChange: (n: number) => void }> = ({ label, hint, value, min, max, onChange }) => (
+  <label className="block">
+    <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">{label}</span>
+    <input
+      key={value}
+      type="number"
+      min={min}
+      max={max}
+      defaultValue={value}
+      onBlur={(e) => {
+        const n = Math.round(Number(e.target.value));
+        const next = e.target.value && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : value;
+        e.target.value = String(next);
+        if (next !== value) onChange(next);
+      }}
+      className={INPUT}
+    />
+    <span className="block text-[11px] text-[var(--color-text-muted)] mt-1">{hint}</span>
+  </label>
+);
+
+const Switch: React.FC<{ label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }> = ({ label, hint, checked, onChange }) => (
+  <label className="sm:col-span-2 flex items-center justify-between gap-4 p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] cursor-pointer">
+    <span>
+      <span className="block text-[12px]">{label}</span>
+      <span className="block text-[11px] text-[var(--color-text-muted)] mt-0.5">{hint}</span>
+    </span>
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-[#8755F5] w-4 h-4 shrink-0 cursor-pointer" />
+  </label>
+);
+
+export const SettingsView: React.FC = () => {
+  const { appMode, setAppMode, settings, updateSettings } = useOrchestrator();
+  const set = <K extends keyof Settings>(name: K) => (value: Settings[K]) => updateSettings({ [name]: value });
 
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
         <h1 className="text-[20px] font-semibold tracking-tight">Settings & Policy</h1>
-        <p className="text-[12px] text-[var(--color-text-muted)]">
-          Configure CLI routing policy, 429 failover cooldowns, and local bridge mode.
-        </p>
+        <p className="text-[12px] text-[var(--color-text-muted)]">Changes apply at once and are saved by themselves.</p>
       </div>
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#A36AFF]" />
-          CLI Routing & 429 Failover
+          Routing, Limits & Permissions
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
-              Default Routing Policy
-            </label>
-            <select
-              value={routingPolicy}
-              onChange={(e) => setRoutingPolicy(e.target.value as typeof routingPolicy)}
-              aria-label="Default Routing Policy"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px]"
-            >
-              <option>CLI-First (Highest Quota Left)</option>
-              <option>Strict Local / CLI Only</option>
-              <option>Lowest Latency</option>
-              <option>Round-Robin Quota Balance</option>
+          <label className="block sm:col-span-2">
+            <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">Default Routing Policy</span>
+            <select value={settings.policy} onChange={(e) => set('policy')(e.target.value as Settings['policy'])} className={INPUT}>
+              {POLICIES.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
-              429 Cooldown Window (seconds)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={600}
-              value={cooldownWindowSec}
-              onChange={(e) => setCooldownWindowSec(Math.max(1, Number(e.target.value) || 18))}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px]"
-            />
-          </div>
-
-          <div className="sm:col-span-2 flex items-center justify-between p-3 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
-            <span className="text-[12px]">Auto-Rotate / Failover on 429</span>
-            <input
-              type="checkbox"
-              checked={autoRotateAccounts}
-              onChange={(e) => setAutoRotateAccounts(e.target.checked)}
-              aria-label="Auto-Rotate Accounts on 429"
-              className="accent-[#8755F5] w-4 h-4 cursor-pointer"
-            />
-          </div>
+          </label>
+          <NumberField
+            label="Longest run (seconds)"
+            hint="A run that takes longer is ended. What it had written stays."
+            value={settings.timeoutSec}
+            min={10}
+            max={7200}
+            onChange={set('timeoutSec')}
+          />
+          <NumberField
+            label="Pause after a limit (seconds)"
+            hint="Only used when an AI does not say when it is available again."
+            value={settings.waitSec}
+            min={10}
+            max={86400}
+            onChange={set('waitSec')}
+          />
+          <Switch
+            label="Move the work when an AI reaches its limit"
+            hint="The next AI from another provider gets the conversation and what was already written."
+            checked={settings.switchAtLimit}
+            onChange={set('switchAtLimit')}
+          />
+          <Switch
+            label="Paid keys may be picked by themselves"
+            hint="Off: a key that costs money is only picked when nothing free is set up, or when you choose it."
+            checked={settings.allowPaid}
+            onChange={set('allowPaid')}
+          />
+          <Switch
+            label="AI tools may change files"
+            hint="Only for chat and the first step of a task, meant for the project folder you chose. Off: the tools are told to only read. Checks and comparisons never change files."
+            checked={settings.mayEdit}
+            onChange={set('mayEdit')}
+          />
         </div>
       </div>
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-3">
         <h3 className="text-[14px] font-semibold flex items-center gap-2">
           <Cpu className="w-4 h-4 text-[#16C784]" />
-          Runtime Backend & Persistence
+          Mode
         </h3>
-        <p className="text-[12px] text-[var(--color-text-muted)]">
-          Switch between standalone offline demo mode and live local CLI execution via{' '}
-          <code className="font-mono text-[#A36AFF]">localBridge.cjs</code>.
-        </p>
+        <p className="text-[12px] text-[var(--color-text-muted)]">LIVE asks your real AIs. DEMO shows made-up answers and sends nothing.</p>
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => setAppMode('LIVE')}
-            className={`px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
-              appMode === 'LIVE'
-                ? 'bg-[#8755F5] text-white border-[#A36AFF]'
-                : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
-            }`}
-          >
-            LIVE (Local Bridge + Electron)
-          </button>
-          <button
-            onClick={() => setAppMode('DEMO')}
-            className={`px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
-              appMode === 'DEMO'
-                ? 'bg-[#8755F5] text-white border-[#A36AFF]'
-                : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
-            }`}
-          >
-            DEMO (Offline Sandbox)
-          </button>
-        </div>
-
-        <div className="pt-2">
-          <button
-            onClick={handleSave}
-            className="px-4 py-2 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
-          >
-            Save Policy
-          </button>
+          {(['LIVE', 'DEMO'] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setAppMode(mode)}
+              className={`px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
+                appMode === mode
+                  ? 'bg-[#8755F5] text-white border-[#A36AFF]'
+                  : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
+              }`}
+            >
+              {mode === 'LIVE' ? 'LIVE (your AIs)' : 'DEMO (nothing is sent)'}
+            </button>
+          ))}
         </div>
       </div>
     </div>

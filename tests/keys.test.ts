@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ACCOUNTS_ENTRY, OPENAI_ENTRY, eraseOldKeys, findOldKeys, moveOldKeys, storeAccounts } from '../src/core/oldKeys';
+import { ACCOUNTS_ENTRY, OPENAI_ENTRY, dropOldKey, eraseOldKeys, findOldKeys, moveOldKeys } from '../src/core/oldKeys';
 import { load, sandbox } from './standIn';
 
 const { createKeyStore, cleanOldStateFile, electronCrypto, withoutKeys } = load('../electron/keys.cjs');
@@ -104,12 +104,15 @@ describe('keys in the browser storage of version 1', () => {
     ['only one could be saved', async (id: string) => (id === 'a' ? { ok: true, kept: 'encrypted' as const } : { ok: false })],
     ['keys last only until the app closes', async () => ({ ok: true, kept: 'session' as const })],
     ['saving broke', async () => Promise.reject(new Error('x'))],
-  ])('erases nothing when %s, also after the account list is written again', async (_name, save) => {
+  ])('erases nothing when %s, until the user removes a key', async (_name, save) => {
     const s = old('sk-other');
     const res = await moveOldKeys(s, save);
     expect(res.left.map((k) => k.value)).toEqual(['sk-one', 'AI-two', 'sk-other']);
-    storeAccounts(s, clean, res.left);
     expect(findOldKeys(s)).toEqual(res.left);
+    dropOldKey(s, res.left[1]);
+    expect(findOldKeys(s).map((k) => k.value)).toEqual(['sk-one', 'sk-other']);
+    dropOldKey(s, res.left[2]);
+    expect(findOldKeys(s).map((k) => k.value)).toEqual(['sk-one']);
     eraseOldKeys(s);
     expect(s.all()).not.toMatch(/sk-one|AI-two|sk-other/);
   });
