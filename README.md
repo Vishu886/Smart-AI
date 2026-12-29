@@ -49,6 +49,12 @@ npm run dev
 ```
 Open `http://localhost:5173/` in your browser.
 
+In the browser, the AI tools may only work in the folder you started this from. To allow more folders, list them first, separated by `;` on Windows and `:` elsewhere:
+```bash
+SMART_AI_FOLDERS=/path/one:/path/two npm run dev
+```
+API keys typed in the browser are kept until you stop the server. The desktop app stores them encrypted.
+
 ### Production Build
 ```bash
 npm run build

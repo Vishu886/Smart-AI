@@ -1,8 +1,45 @@
-# AI Agent Handover — Smart AI (AI Agent Orchestrator)
+# Handover: Smart AI v2
 
-This document summarizes everything built so far in **Smart AI** (`d:\Ai app\Agent`) so another AI agent can immediately pick up development, maintenance, or further backend wiring.
+Work happens on the local branch `smart-ai/v2`. The plan with all five stages is in `docs/HANDOFF-v2.md`.
+**Nothing has been pushed.** A push, a pull request, a release and `npm install` each need the owner's yes first.
+
+## Where it stands (29 December 2026)
+
+| Stage | State |
+|---|---|
+| 1. Safe base | Done, except the update of Electron, electron-builder and the lockfile, which needs `npm install` |
+| 2. Honest core | Next. Logic can go ahead; splitting the context and changing screens waits for a full build |
+| 3 to 5 | Not started |
+
+### What Stage 1 changed
+- **No shell.** `electron/findTool.cjs` finds a tool in PATH and, for an npm `.cmd` file, works out the program behind it. `electron/runProcess.cjs` starts that directly. The prompt goes through stdin. A `.cmd` file that cannot be read is refused.
+- **One adapter per tool** in `electron/adapters.cjs`, with the source of each flag at the top. Real errors reach the page with a reason (`limit`, `login`, `timeout`, `stopped`, `missing`, `folder`, `trust`, `other`). A run is never repeated by itself.
+- **The address used by `npm run dev`** (`electron/guard.cjs`, `electron/devServer.cjs`) only answers our own page: host, origin, POST, JSON and a new token at each start. `npm run preview` has no access to the tools at all.
+- **Keys** (`electron/keys.cjs`) are encrypted by the operating system and never go back to the page. Without encryption they last until the app closes. Keys saved by 1.4.0 are moved, and the plain copies are erased only after every key was read back (`src/core/oldKeys.ts`).
+- **Folders** (`electron/folders.cjs`): tools only work in folders picked in the app's own window. In `npm run dev` that is the folder it was started in, plus `SMART_AI_FOLDERS`. Gemini asks once for each folder; in dev mode set `SMART_AI_TRUST_GEMINI=1`.
+- **Electron**: sandbox, no navigation or new windows, a check of who is calling, no extra permissions, one copy at a time, and a content policy in the built page.
+- **CI** in `.github/workflows/check.yml` for Windows and Linux. It has not run yet.
+
+### Tests
+`npm test`. The tools in `tests/standIn.ts` are stand-ins: **never let a test start a real AI tool or read the real home folder.**
+
+### Not checked yet
+- A real Windows computer: npm's own `.cmd` files, stopping a tool, sign-in windows, the key store.
+- The Electron window, and the full build with Tailwind.
+- The real tools. The output formats come from their documentation.
+
+### Known, and planned for Stage 2
+- Chat still sends only the last message. A task still runs only its first step.
+- The usage bars, `$0.01` costs, "Reset quotas" and the percentages after signing in again are still made up.
+- DEMO mode still makes real calls. The routing policy does not change the choice.
+- `agy` may edit files in the chosen folder without asking when it runs without a screen. A "may change files" choice is needed.
+- Fonts come from the system until Stage 4 puts Inter and JetBrains Mono into the app.
 
 ---
+
+# Older notes, from version 1.4.0
+
+Where these disagree with the part above, the part above is right.
 
 ## 1. Repository & Version Info
 - **Product Name:** Smart AI — AI Agent Orchestrator (*Route • Run • Orchestrate • Monitor*)
