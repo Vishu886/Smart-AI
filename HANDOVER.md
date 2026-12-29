@@ -1,7 +1,7 @@
 # Handover: Smart AI v2
 
-Work happens on the local branch `smart-ai/v2`. The plan with all five stages is in `docs/HANDOFF-v2.md`.
-Only the plan is on GitHub (branch `smart-ai/v2`, 7d52e8a). **The code is not pushed.** Each push of code, a pull request and a release need the owner's yes first.
+Work happens on the branch `smart-ai/v2`. The plan with all five stages is in `docs/HANDOFF-v2.md`.
+The plan and Stage 1 are on GitHub in that branch; `main` is still version 1.4.0. Each push of a later stage, a pull request and a release need the owner's yes first.
 
 ## Where it stands (29 December 2026)
 
@@ -19,7 +19,7 @@ Only the plan is on GitHub (branch `smart-ai/v2`, 7d52e8a). **The code is not pu
 - **Folders** (`electron/folders.cjs`): tools only work in folders picked in the app's own window. In `npm run dev` that is the folder it was started in, plus `SMART_AI_FOLDERS`. Gemini asks once for each folder; in dev mode set `SMART_AI_TRUST_GEMINI=1`.
 - **Electron**: sandbox, no navigation or new windows, a check of who is calling, no extra permissions, one copy at a time, and a content policy in the built page.
 - **Packages**: Electron 35 to 45, electron-builder 25 to 26. `npm audit` went from 18 reports (1 critical, 13 high) to 8 (1 high, 7 moderate). All 8 are inside electron-builder, which only runs when you make the .exe; the app itself has none. A fix needs electron-builder 27, which is not out yet.
-- **CI** in `.github/workflows/check.yml` for Windows and Linux. It has not run yet.
+- **CI** in `.github/workflows/check.yml` for Windows and Linux runs on every push.
 
 ### Tests
 `npm test`. The tools in `tests/standIn.ts` are stand-ins: **never let a test start a real AI tool or read the real home folder.**
