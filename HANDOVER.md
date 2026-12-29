@@ -1,14 +1,14 @@
 # Handover: Smart AI v2
 
 Work happens on the local branch `smart-ai/v2`. The plan with all five stages is in `docs/HANDOFF-v2.md`.
-**Nothing has been pushed.** A push, a pull request, a release and `npm install` each need the owner's yes first.
+Only the plan is on GitHub (branch `smart-ai/v2`, 7d52e8a). **The code is not pushed.** Each push of code, a pull request and a release need the owner's yes first.
 
 ## Where it stands (29 December 2026)
 
 | Stage | State |
 |---|---|
-| 1. Safe base | Done, except the update of Electron, electron-builder and the lockfile, which needs `npm install` |
-| 2. Honest core | Next. Logic can go ahead; splitting the context and changing screens waits for a full build |
+| 1. Safe base | Done |
+| 2. Honest core | Next |
 | 3 to 5 | Not started |
 
 ### What Stage 1 changed
@@ -18,6 +18,7 @@ Work happens on the local branch `smart-ai/v2`. The plan with all five stages is
 - **Keys** (`electron/keys.cjs`) are encrypted by the operating system and never go back to the page. Without encryption they last until the app closes. Keys saved by 1.4.0 are moved, and the plain copies are erased only after every key was read back (`src/core/oldKeys.ts`).
 - **Folders** (`electron/folders.cjs`): tools only work in folders picked in the app's own window. In `npm run dev` that is the folder it was started in, plus `SMART_AI_FOLDERS`. Gemini asks once for each folder; in dev mode set `SMART_AI_TRUST_GEMINI=1`.
 - **Electron**: sandbox, no navigation or new windows, a check of who is calling, no extra permissions, one copy at a time, and a content policy in the built page.
+- **Packages**: Electron 35 to 45, electron-builder 25 to 26. `npm audit` went from 18 reports (1 critical, 13 high) to 8 (1 high, 7 moderate). All 8 are inside electron-builder, which only runs when you make the .exe; the app itself has none. A fix needs electron-builder 27, which is not out yet.
 - **CI** in `.github/workflows/check.yml` for Windows and Linux. It has not run yet.
 
 ### Tests
@@ -25,7 +26,7 @@ Work happens on the local branch `smart-ai/v2`. The plan with all five stages is
 
 ### Not checked yet
 - A real Windows computer: npm's own `.cmd` files, stopping a tool, sign-in windows, the key store.
-- The Electron window, and the full build with Tailwind.
+- The packed .exe. The Electron window itself was tried on Linux with stand-in tools: folders, runs, old state, blocked navigation, blocked web access and the single copy all worked.
 - The real tools. The output formats come from their documentation.
 
 ### Known, and planned for Stage 2
