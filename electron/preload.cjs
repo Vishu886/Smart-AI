@@ -1,21 +1,28 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const call = (name) => (input) => ipcRenderer.invoke(name, input);
+
 contextBridge.exposeInMainWorld('smartAi', {
   isElectron: true,
-  scanLocalEnv: () => ipcRenderer.invoke('scan-local-env'),
-  getLiveUsage: () => ipcRenderer.invoke('get-live-usage'),
-  verifyApiKey: (payload) => ipcRenderer.invoke('verify-api-key', payload),
-  testOllama: (url) => ipcRenderer.invoke('test-ollama', url),
-  triggerCliLogin: (providerId, forceNew = false) => ipcRenderer.invoke('trigger-cli-login', { providerId, forceNew }),
-  runAgentPrompt: (payload) => ipcRenderer.invoke('run-agent-prompt', payload),
-  runAgentStream: (payload) => ipcRenderer.invoke('run-agent-stream', payload),
+  scanLocalEnv: call('scan-local-env'),
+  getLiveUsage: call('get-live-usage'),
+  keysInfo: call('keys-info'),
+  saveKey: call('save-key'),
+  removeKey: call('remove-key'),
+  eraseOldKeys: call('erase-old-keys'),
+  verifyApiKey: call('verify-api-key'),
+  listModels: call('list-models'),
+  testOllama: call('test-ollama'),
+  triggerCliLogin: call('trigger-cli-login'),
+  runAgentStream: call('run-agent-stream'),
+  stopRun: call('stop-run'),
   onAgentStream: (cb) => {
     const handler = (_event, evt) => cb(evt);
     ipcRenderer.on('agent-stream-event', handler);
     return () => ipcRenderer.removeListener('agent-stream-event', handler);
   },
-  saveHandover: (payload) => ipcRenderer.invoke('save-handover', payload),
-  selectFolder: () => ipcRenderer.invoke('select-folder'),
-  loadDiskState: () => ipcRenderer.invoke('load-disk-state'),
-  saveDiskState: (data) => ipcRenderer.invoke('save-disk-state', data),
+  saveHandover: call('save-handover'),
+  selectFolder: call('select-folder'),
+  loadDiskState: call('load-disk-state'),
+  saveDiskState: call('save-disk-state'),
 });

@@ -21,14 +21,15 @@ export const AccountsView: React.FC = () => {
     verifyOpenAiAccount,
     testOllamaConnection,
     syncLocalEnvironment,
-    openAiKey,
+    oldKeysLeft,
+    forgetOldKeys,
     ollamaUrl,
     autoRotateAccounts,
     setAutoRotateAccounts,
     showToast,
   } = useOrchestrator();
 
-  const [openAiInput, setOpenAiInput] = useState(openAiKey || '');
+  const [openAiInput, setOpenAiInput] = useState('');
   const [ollamaInput, setOllamaInput] = useState(ollamaUrl || 'http://localhost:11434');
   const [verifyingOpenAi, setVerifyingOpenAi] = useState(false);
   const [testingOllama, setTestingOllama] = useState(false);
@@ -37,6 +38,8 @@ export const AccountsView: React.FC = () => {
   const [newEmail, setNewEmail] = useState('');
   const [newApiKey, setNewApiKey] = useState('');
   const [verifyingNew, setVerifyingNew] = useState(false);
+
+  const openAiSaved = accounts.some((a) => a.providerId === 'openai-api' && a.hasKey);
 
   const handleQuickAdd = (providerId: 'agy-cli' | 'claude-cli' | 'chatgpt-cli' | 'gemini-cli') => {
     setNewProvider(providerId);
@@ -72,7 +75,7 @@ export const AccountsView: React.FC = () => {
       }
     }
 
-    addAccount({
+    const added = await addAccount({
       label: newEmail.trim(),
       emailOrHandle: newEmail.trim(),
       providerId: newProvider,
@@ -81,14 +84,15 @@ export const AccountsView: React.FC = () => {
       authStatus: 'Authenticated',
       remainingPct: 100,
       resetIn: newApiKey.trim() ? 'Live Key' : 'CLI Only',
-      apiKey: newApiKey.trim() || undefined,
-    });
+    }, newApiKey.trim() || undefined);
+    if (!added) return;
+    setNewApiKey('');
     setShowAddModal(false);
   };
 
   const handleVerifyOpenAi = async () => {
     setVerifyingOpenAi(true);
-    await verifyOpenAiAccount(openAiInput);
+    if (await verifyOpenAiAccount(openAiInput)) setOpenAiInput('');
     setVerifyingOpenAi(false);
   };
 
@@ -141,6 +145,22 @@ export const AccountsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {oldKeysLeft > 0 && (
+        <div role="status" className="p-4 rounded-xl bg-[var(--color-card)] border border-[#F4B740] flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[12px] flex-1 min-w-[240px]">
+            An earlier version saved {oldKeysLeft === 1 ? 'an API key' : `${oldKeysLeft} API keys`} as plain text, and this
+            computer has no encrypted store to move {oldKeysLeft === 1 ? 'it' : 'them'} to. You can erase the old copy. The
+            app then asks for the key again after each start.
+          </p>
+          <button
+            onClick={forgetOldKeys}
+            className="px-3 py-1.5 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium cursor-pointer"
+          >
+            Erase old keys
+          </button>
+        </div>
+      )}
 
       {/* Add Account Inline Form */}
       {showAddModal && (
@@ -302,7 +322,7 @@ export const AccountsView: React.FC = () => {
           <div className="flex items-start justify-between">
             <div>
               <h3 className="text-[14px] font-semibold">OpenAI API</h3>
-              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">Live API Key • $2.00/day cap</p>
+              <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">{openAiSaved ? 'Key saved' : 'No key yet'} • pay per use</p>
             </div>
             <TierBadge tier="PAID" />
           </div>
@@ -313,7 +333,7 @@ export const AccountsView: React.FC = () => {
                 type="password"
                 value={openAiInput}
                 onChange={(e) => setOpenAiInput(e.target.value)}
-                placeholder="sk-proj-..."
+                placeholder={openAiSaved ? 'Key saved. Paste a new one to replace it' : 'sk-proj-...'}
                 aria-label="OpenAI API Key"
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:outline-none focus:border-[#8755F5]"
               />

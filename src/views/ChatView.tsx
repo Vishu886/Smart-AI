@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { AutocompleteComposer, HighlightedTokens } from '../components/AutocompleteComposer';
+import { FolderButton } from '../components/FolderButton';
 import { AgentActivityFeed } from '../components/AgentActivityFeed';
 import { CodeBlockPanel } from '../components/CodeBlockPanel';
 import { MarkdownResponse } from '../components/MarkdownResponse';
@@ -45,7 +46,6 @@ export const ChatView: React.FC = () => {
   const folderPath = activeFolder;
   const setFolderPath = setActiveFolder;
   const [routeMode, setRouteMode] = useState('Auto Route (Best Free)');
-  const dirInputRef = React.useRef<HTMLInputElement>(null);
 
   const readyCount = agents.filter((a) => a.status === 'READY' && a.enabled).length;
   const freeCount = agents.filter((a) => a.tier === 'FREE' || a.tier === 'LOCAL').length;
@@ -74,40 +74,6 @@ export const ChatView: React.FC = () => {
     if (!composerText.trim()) return;
     sendChatMessage(composerText, folderPath, routeMode);
     setComposerText('');
-  };
-
-  const handleChooseFolder = async () => {
-    if (window.smartAi?.selectFolder) {
-      const picked = await window.smartAi.selectFolder();
-      if (picked) {
-        setFolderPath(picked);
-        showToast(`Selected folder ${picked}`);
-        return;
-      }
-    }
-    if (typeof window.showDirectoryPicker === 'function') {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        setFolderPath(dirHandle.name);
-        showToast(`Selected folder: ${dirHandle.name}`);
-        return;
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-      }
-    }
-    dirInputRef.current?.click();
-  };
-
-  const handleFallbackDirPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const rel = files[0].webkitRelativePath || files[0].name;
-      const topFolder = rel.split('/')[0];
-      if (topFolder) {
-        setFolderPath(topFolder);
-        showToast(`Selected folder: ${topFolder}`);
-      }
-    }
   };
 
   const handlePinCurrentFolder = () => {
@@ -325,19 +291,10 @@ export const ChatView: React.FC = () => {
                       </button>
                     )}
                   </div>
-                  <button
-                    onClick={handleChooseFolder}
+                  <FolderButton
+                    icon
+                    label="Choose folder"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
-                  >
-                    <Folder className="w-3.5 h-3.5" />
-                    Choose folder
-                  </button>
-                  <input
-                    ref={dirInputRef}
-                    type="file"
-                    onChange={handleFallbackDirPick}
-                    className="hidden"
-                    {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
                   />
                   <button
                     onClick={handlePinCurrentFolder}

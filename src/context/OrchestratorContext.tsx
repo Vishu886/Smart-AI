@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { applySavedCustomTheme } from '../utils/customTheme';
 import {
   AIAgent,
@@ -28,9 +28,14 @@ import {
   INITIAL_TRACE_LOGS,
 } from '../data/mockData';
 import {
+  FailReason,
+  eraseSavedStateKeys,
+  fetchKeysInfo,
   fetchLiveUsage,
-  runRealInference,
-  runRealInferenceStream,
+  newRunId,
+  removeApiKey,
+  runAgent,
+  saveApiKey,
   saveHandoverToDisk,
   scanLocalEnvironment,
   testRealOllama,
@@ -39,6 +44,7 @@ import {
 } from '../utils/realBridge';
 import { estimateTokens } from '../core/tokenizer';
 import { scheduleTasks } from '../core/prioritizer';
+import { OPENAI_ACCOUNT, OPENAI_ENTRY, OldKey, eraseOldKeys, findOldKeys, moveOldKeys, providerOfAgent, storeAccounts } from '../core/oldKeys';
 import {
   HANDOVER_COPY_PROMPT,
   QuotaAlert,
@@ -76,15 +82,18 @@ interface OrchestratorContextValue {
   signInAgent: (agentId: string) => void;
 
   accounts: AgentAccount[];
-  addAccount: (account: Omit<AgentAccount, 'id' | 'order'>) => void;
+  addAccount: (account: Omit<AgentAccount, 'id' | 'order' | 'hasKey'>, apiKey?: string) => Promise<boolean>;
   removeAccount: (id: string) => void;
   reauthAccount: (id: string) => void;
   connectRealOAuth: (providerId: string) => Promise<void>;
   verifyOpenAiAccount: (apiKey: string) => Promise<boolean>;
   testOllamaConnection: (url: string) => Promise<boolean>;
   syncLocalEnvironment: () => Promise<void>;
-  openAiKey: string;
-  setOpenAiKey: (k: string) => void;
+  /** Folders the AI tools may work in */
+  allowedFolders: string[];
+  /** Keys from version 1 that are still stored as plain text */
+  oldKeysLeft: number;
+  forgetOldKeys: () => Promise<void>;
   ollamaUrl: string;
   setOllamaUrl: (u: string) => void;
 
@@ -155,6 +164,20 @@ function readLocalJson<T>(key: string, fallback: T): T {
   }
 }
 
+const systemText = (userName: string) =>
+  `You are Smart AI, an intelligent AI orchestrator. Address the user as ${userName}. Be concise and helpful.`;
+
+const NEXT_STEP: Record<FailReason, string> = {
+  limit: 'This AI has reached its limit. Try again later or choose another one.',
+  login: 'Sign in again, or add an API key, in **Agents & Accounts**.',
+  timeout: 'You can send it again. Nothing was repeated automatically.',
+  stopped: '',
+  missing: 'Install the tool, then press **Sync Real CLIs** in **Agents & Accounts**.',
+  folder: 'Choose the project folder again.',
+  trust: 'Send it again and allow the folder when asked. With `npm run dev`, set `SMART_AI_TRUST_GEMINI=1` for folders you trust.',
+  other: '',
+};
+
 export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [userName, setUserNameState] = useState<string>(() => {
     return localStorage.getItem('smart_ai_user_name') || 'Vishal';
@@ -183,16 +206,20 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return Number.isFinite(saved) && saved > 0 ? saved : 18;
   });
 
-  const [openAiKey, setOpenAiKeyState] = useState<string>(() => {
-    return localStorage.getItem('smart_ai_openai_key') || '';
-  });
+  const [allowedFolders, setAllowedFolders] = useState<string[]>([]);
+  // Read before anything writes the account list, see storeAccounts().
+  const oldKeys = useRef<OldKey[] | null>(null);
+  if (!oldKeys.current) oldKeys.current = findOldKeys(localStorage);
+  const [oldKeysLeft, setOldKeysLeft] = useState(0);
   const [ollamaUrl, setOllamaUrlState] = useState<string>(() => {
     return localStorage.getItem('smart_ai_ollama_url') || 'http://localhost:11434';
   });
 
   const [agents, setAgents] = useState<AIAgent[]>(INITIAL_AGENTS);
   const [accounts, setAccounts] = useState<AgentAccount[]>(() =>
-    readLocalJson<AgentAccount[]>('smart_ai_accounts_v2', INITIAL_ACCOUNTS).filter((a) => a.isReal)
+    readLocalJson<AgentAccount[]>('smart_ai_accounts_v2', INITIAL_ACCOUNTS)
+      .filter((a) => a.isReal)
+      .map(({ apiKey: _moved, ...a }: AgentAccount & { apiKey?: string }) => ({ ...a, hasKey: false }))
   );
   const [mcps, setMcps] = useState<MCPServer[]>(INITIAL_MCPS);
   const [plugins, setPlugins] = useState<PluginHook[]>(INITIAL_PLUGINS);
@@ -268,18 +295,13 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     showToast(`AI will now call you "${cleaned}"`);
   };
 
-  const setOpenAiKey = (k: string) => {
-    setOpenAiKeyState(k);
-    localStorage.setItem('smart_ai_openai_key', k);
-  };
-
   const setOllamaUrl = (u: string) => {
     setOllamaUrlState(u);
     localStorage.setItem('smart_ai_ollama_url', u);
   };
 
   useEffect(() => {
-    localStorage.setItem('smart_ai_accounts_v2', JSON.stringify(accounts));
+    storeAccounts(localStorage, accounts, oldKeys.current ?? []);
   }, [accounts]);
 
   useEffect(() => {
@@ -300,7 +322,60 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       });
     }
     syncLocalEnvironment();
+    // StrictMode runs effects twice; the keys must be moved once.
+    if (!keysLoaded.current) {
+      keysLoaded.current = true;
+      loadKeys();
+    }
   }, []);
+
+  const keysLoaded = useRef(false);
+
+  const loadKeys = async () => {
+    if (!(await fetchKeysInfo())) return;
+    const hadOpenAi = oldKeys.current?.some((k) => k.id === OPENAI_ACCOUNT);
+    const { moved, left } = await moveOldKeys(localStorage, saveApiKey);
+    oldKeys.current = left;
+    const info = await fetchKeysInfo();
+    if (!info) return;
+    const saved = new Set(info.keys.map((k) => k.id));
+    if (hadOpenAi && saved.has(OPENAI_ACCOUNT)) {
+      setAccounts((prev) => (prev.some((a) => a.id === OPENAI_ACCOUNT) ? prev : [...prev, openAiAccount(OPENAI_ACCOUNT, 'OpenAI API')]));
+    }
+    setAccounts((prev) => prev.map((a) => ({ ...a, hasKey: saved.has(a.id) })));
+    setAgents((prev) =>
+      prev.map((a) => (a.id === 'openai-api' && info.keys.some((k) => k.provider === 'openai') ? { ...a, status: 'READY' } : a))
+    );
+    setOldKeysLeft(Math.max(left.length, info.oldKeysLeft));
+    if (moved) showToast(`${moved} API key${moved > 1 ? 's are' : ' is'} now stored encrypted`);
+  };
+
+  const forgetOldKeys = async () => {
+    const res = await eraseSavedStateKeys();
+    if (!res.ok) {
+      showToast(`The old keys could not be erased: ${res.error}`);
+      return;
+    }
+    oldKeys.current = [];
+    eraseOldKeys(localStorage);
+    setOldKeysLeft(0);
+    showToast('The old plain-text keys are erased');
+  };
+
+  const openAiAccount = (id: string, label: string): AgentAccount => ({
+    id,
+    label,
+    emailOrHandle: 'API key',
+    providerId: 'openai-api',
+    providerName: 'OpenAI API',
+    tier: 'PAID',
+    authStatus: 'Authenticated',
+    remainingPct: 100,
+    resetIn: 'Pay per use',
+    order: 1,
+    hasKey: true,
+    isReal: true,
+  });
 
   const syncLocalEnvironment = async () => {
     const scan = await scanLocalEnvironment();
@@ -309,6 +384,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
+    setAllowedFolders(scan.allowedFolders ?? []);
     if (scan.workspacePath && !localStorage.getItem('smart_ai_active_folder')) {
       setActiveFolder(scan.workspacePath);
     }
@@ -656,37 +732,32 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const verifyOpenAiAccount = async (apiKey: string): Promise<boolean> => {
-    setOpenAiKey(apiKey);
     const res = await verifyRealApiKey('openai', apiKey);
-    if (res.ok) {
-      setAgents((prev) =>
-        prev.map((a) => (a.id === 'openai-api' ? { ...a, status: 'READY', enabled: true } : a))
-      );
-      setAccounts((prev) => {
-        const filtered = prev.filter((a) => a.providerId !== 'openai-api');
-        return [
-          ...filtered,
-          {
-            id: `acct-openai-${Date.now()}`,
-            label: `OpenAI API (${res.count ?? 'live'} models)`,
-            emailOrHandle: 'sk-...verified',
-            providerId: 'openai-api',
-            providerName: 'OpenAI API',
-            tier: 'PAID',
-            authStatus: 'Authenticated',
-            remainingPct: 93,
-            resetIn: '00:00',
-            order: 1,
-            apiKey,
-            isReal: true,
-          },
-        ];
-      });
-      showToast(`OpenAI API verified (${res.count} models available)`);
-      return true;
+    if (!res.ok) {
+      showToast(`OpenAI verification failed: ${res.error}`);
+      return false;
     }
-    showToast(`OpenAI verification failed: ${res.error}`);
-    return false;
+    const id = accounts.find((a) => a.providerId === 'openai-api')?.id ?? OPENAI_ACCOUNT;
+    const saved = await saveApiKey(id, 'openai', apiKey);
+    if (!saved.ok) {
+      showToast(`The key works but could not be saved: ${saved.error}`);
+      return false;
+    }
+    // The new key replaces an old plain-text one, so that must not come back at the next start.
+    oldKeys.current = (oldKeys.current ?? []).filter((k) => k.id !== id && k.id !== OPENAI_ACCOUNT);
+    localStorage.removeItem(OPENAI_ENTRY);
+    setOldKeysLeft((n) => Math.min(n, oldKeys.current!.length));
+    setAgents((prev) => prev.map((a) => (a.id === 'openai-api' ? { ...a, status: 'READY', enabled: true } : a)));
+    setAccounts((prev) => [
+      ...prev.filter((a) => a.id !== id),
+      openAiAccount(id, `OpenAI API (${res.count ?? 'live'} models)`),
+    ]);
+    showToast(
+      saved.kept === 'encrypted'
+        ? `OpenAI API verified (${res.count} models available)`
+        : 'OpenAI API verified. The key is kept only until you close the app.'
+    );
+    return true;
   };
 
   const testOllamaConnection = async (url: string): Promise<boolean> => {
@@ -732,11 +803,20 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return false;
   };
 
-  const addAccount = (account: Omit<AgentAccount, 'id' | 'order'>) => {
+  const addAccount = async (account: Omit<AgentAccount, 'id' | 'order' | 'hasKey'>, apiKey?: string): Promise<boolean> => {
+    const id = `acct-${Date.now()}`;
+    if (apiKey) {
+      const saved = await saveApiKey(id, providerOfAgent(account.providerId), apiKey);
+      if (!saved.ok) {
+        showToast(`The key could not be saved: ${saved.error}`);
+        return false;
+      }
+    }
     const providerAccts = accounts.filter((a) => a.providerId === account.providerId);
     const newAcct: AgentAccount = {
       ...account,
-      id: `acct-${Date.now()}`,
+      id,
+      hasKey: Boolean(apiKey),
       order: providerAccts.length + 1,
       isReal: true,
     };
@@ -755,10 +835,18 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       )
     );
     showToast(`Linked ${account.label} to ${account.providerName}`);
+    return true;
   };
 
   const removeAccount = (id: string) => {
     const target = accounts.find((a) => a.id === id);
+    if (target?.hasKey) removeApiKey(id);
+    const old = oldKeys.current?.find((k) => k.id === id);
+    if (old) {
+      oldKeys.current = oldKeys.current!.filter((k) => k !== old);
+      if (localStorage.getItem(OPENAI_ENTRY)?.trim() === old.value) localStorage.removeItem(OPENAI_ENTRY);
+      setOldKeysLeft((n) => Math.max(0, n - 1));
+    }
     setAccounts((prev) => prev.filter((a) => a.id !== id));
     if (target) {
       setAgents((prev) =>
@@ -932,7 +1020,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setStepOutputs([]);
 
     const step = plan[0];
-    const activeAcct = accounts.find((a) => a.providerId === step.agentId && a.apiKey);
+    const activeAcct = accounts.find((a) => a.providerId === step.agentId && a.hasKey);
 
     setTraceLogs((prev) => [
       ...prev,
@@ -945,12 +1033,13 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     ]);
 
     const t0 = performance.now();
-    let result = await runRealInferenceStream(
+    let result = await runAgent(
       {
-        providerId: step.agentId,
-        prompt,
-        userName,
-        apiKey: activeAcct?.apiKey || (step.agentId === 'openai-api' ? openAiKey : undefined),
+        runId: newRunId(),
+        agentId: step.agentId,
+        messages: [{ role: 'user', content: prompt }],
+        system: systemText(userName),
+        accountId: activeAcct?.id,
         endpointUrl: ollamaUrl,
         folderPath: activeFolder,
       },
@@ -973,7 +1062,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     let failoverFrom: string | undefined;
 
     // Real 429 / rate-limit failover to next READY agent
-    if (!result.ok && /429|rate.?limit|quota/i.test(result.error || '') && autoRotateAccounts) {
+    if (result.reason === 'limit' && autoRotateAccounts) {
       setAgents((prev) =>
         prev.map((a) =>
           a.id === step.agentId ? { ...a, status: 'COOLDOWN', cooldownSeconds: cooldownWindowSec } : a
@@ -992,13 +1081,14 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
             message: `${step.agentId} hit rate limit (${cooldownWindowSec}s cooldown) → failing over to ${fallback.id}`,
           },
         ]);
-        const fbAcct = accounts.find((a) => a.providerId === fallback.id && a.apiKey);
-        result = await runRealInferenceStream(
+        const fbAcct = accounts.find((a) => a.providerId === fallback.id && a.hasKey);
+        result = await runAgent(
           {
-            providerId: fallback.id,
-            prompt,
-            userName,
-            apiKey: fbAcct?.apiKey || (fallback.id === 'openai-api' ? openAiKey : undefined),
+            runId: newRunId(),
+            agentId: fallback.id,
+            messages: [{ role: 'user', content: prompt }],
+            system: systemText(userName),
+            accountId: fbAcct?.id,
             endpointUrl: ollamaUrl,
             folderPath: activeFolder,
           },
@@ -1085,7 +1175,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       id: `chat-${Date.now()}`,
       title: 'New Chat',
       project: 'Current Workspace',
-      folderPath: '~/Projects/smart-ai',
+      folderPath: activeFolder,
       messages: [],
     };
     setChatThreads((prev) => [newThread, ...prev]);
@@ -1106,7 +1196,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (!content.trim() || isSendingChat) return;
 
     const explicitAgent = agents.find((a) => routeMode.startsWith(a.id));
-    const linkedWithKey = accounts.find((a) => a.apiKey && a.authStatus === 'Authenticated');
+    const linkedWithKey = accounts.find((a) => a.hasKey && a.authStatus === 'Authenticated');
     const ollamaReady = agents.find((a) => a.id === 'ollama-local' && a.status === 'READY' && a.enabled);
     const readyAgent =
       explicitAgent ??
@@ -1122,7 +1212,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       'chatgpt-cli': 'codex (OpenAI Codex CLI)',
       'gemini-cli': 'gemini (Gemini CLI)',
       'openai-api': 'gpt-4o-mini',
-      'claude-api': 'claude-3-5-haiku-latest',
+      'claude-api': 'Claude (Anthropic API)',
       'ollama-local': 'llama3.2 (Ollama)',
     };
     const modelLabel = defaultModelLabel[selectedProviderId] || selectedProviderId;
@@ -1214,14 +1304,15 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
 
     const startTime = performance.now();
-    const activeAcct = accounts.find((a) => a.providerId === selectedProviderId && a.apiKey);
+    const activeAcct = accounts.find((a) => a.providerId === selectedProviderId && a.hasKey);
 
-    const result = await runRealInferenceStream(
+    const result = await runAgent(
       {
-        providerId: selectedProviderId,
-        prompt: content,
-        userName,
-        apiKey: activeAcct?.apiKey || (selectedProviderId === 'openai-api' ? openAiKey : undefined),
+        runId: newRunId(),
+        agentId: selectedProviderId,
+        messages: [{ role: 'user', content }],
+        system: systemText(userName),
+        accountId: activeAcct?.id,
         endpointUrl: ollamaUrl,
         folderPath,
       },
@@ -1358,7 +1449,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     const replyText = result.ok
       ? result.output || '(Empty response)'
-      : `⚠️ Could not run live inference: ${result.error}\n\nGo to **Agents & Accounts** and paste a valid API/Auth key or run **Sync Real CLIs**.`;
+      : [result.output, `⚠️ ${result.error}`, NEXT_STEP[result.reason ?? 'other']].filter(Boolean).join('\n\n');
 
     const assistantMsg = {
       id: `msg-${Date.now()}-a`,
@@ -1419,7 +1510,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (selectedProviderId === 'agy-cli') {
         refreshLiveUsage();
       }
-    } else if (/oauth session expired|not authenticated|no longer supported|unauthorized|401/i.test(result.error || '')) {
+    } else if (result.reason === 'login') {
       setAgents((prev) =>
         prev.map((a) => (a.id === selectedProviderId ? { ...a, status: 'NEEDS_LOGIN' } : a))
       );
@@ -1429,7 +1520,7 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
         )
       );
       showToast(`${selectedProviderId} needs re-authentication`);
-    } else if (/429|rate.?limit|quota/i.test(result.error || '')) {
+    } else if (result.reason === 'limit') {
       setAgents((prev) =>
         prev.map((a) =>
           a.id === selectedProviderId
@@ -1489,8 +1580,9 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       verifyOpenAiAccount,
       testOllamaConnection,
       syncLocalEnvironment,
-      openAiKey,
-      setOpenAiKey,
+      allowedFolders,
+      oldKeysLeft,
+      forgetOldKeys,
       ollamaUrl,
       setOllamaUrl,
       mcps,
@@ -1535,7 +1627,8 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
       quotaAlerts,
       agents,
       accounts,
-      openAiKey,
+      allowedFolders,
+      oldKeysLeft,
       ollamaUrl,
       mcps,
       plugins,

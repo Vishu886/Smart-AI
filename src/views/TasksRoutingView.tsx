@@ -10,6 +10,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
+import { FolderButton } from '../components/FolderButton';
 import { AutocompleteComposer } from '../components/AutocompleteComposer';
 
 interface DropdownOption {
@@ -122,29 +123,6 @@ export const TasksRoutingView: React.FC = () => {
   const [mode, setMode] = useState('Smart Auto-Distribute');
   const [target, setTarget] = useState('Auto: Best Ready CLI');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const dirInputRef = React.useRef<HTMLInputElement>(null);
-
-  const handleChooseFolder = async () => {
-    if (window.smartAi?.selectFolder) {
-      const picked = await window.smartAi.selectFolder();
-      if (picked) {
-        setActiveFolder(picked);
-        showToast(`Working folder: ${picked}`);
-        return;
-      }
-    }
-    if (typeof window.showDirectoryPicker === 'function') {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        setActiveFolder(dirHandle.name);
-        showToast(`Working folder: ${dirHandle.name}`);
-        return;
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-      }
-    }
-    dirInputRef.current?.click();
-  };
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -189,13 +167,7 @@ export const TasksRoutingView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="truncate">Context: {activeFolder || 'No folder selected'}</span>
-            <button
-              type="button"
-              onClick={handleChooseFolder}
-              className="text-[#A36AFF] hover:underline cursor-pointer shrink-0"
-            >
-              Change
-            </button>
+            <FolderButton label="Change" className="text-[#A36AFF] bg-transparent hover:underline cursor-pointer shrink-0" />
             {activeFolder && (
               <button
                 type="button"
@@ -205,19 +177,6 @@ export const TasksRoutingView: React.FC = () => {
                 Clear
               </button>
             )}
-            <input
-              ref={dirInputRef}
-              type="file"
-              onChange={(e) => {
-                const files = e.target.files;
-                if (files && files.length > 0) {
-                  const top = (files[0].webkitRelativePath || files[0].name).split('/')[0];
-                  if (top) setActiveFolder(top);
-                }
-              }}
-              className="hidden"
-              {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
-            />
           </div>
         </div>
 

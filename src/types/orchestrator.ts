@@ -40,7 +40,8 @@ export interface AgentAccount {
   remainingPct: number;
   resetIn: string;
   order: number;
-  apiKey?: string;
+  /** A key is saved for this account. The key itself never reaches the page. */
+  hasKey?: boolean;
   endpointUrl?: string;
   isReal?: boolean;
 }
