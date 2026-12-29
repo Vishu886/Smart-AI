@@ -8,8 +8,9 @@ The plan and Stage 1 are on GitHub in that branch; `main` is still version 1.4.0
 | Stage | State |
 |---|---|
 | 1. Safe base | Done |
-| 2. Honest core | Next |
-| 3 to 5 | Not started |
+| 2. Honest core | Done, waiting for the owner's yes to push |
+| 3. MCP servers and plugins | Next |
+| 4 and 5 | Not started |
 
 ### What Stage 1 changed
 - **No shell.** `electron/findTool.cjs` finds a tool in PATH and, for an npm `.cmd` file, works out the program behind it. `electron/runProcess.cjs` starts that directly. The prompt goes through stdin. A `.cmd` file that cannot be read is refused.
@@ -21,20 +22,31 @@ The plan and Stage 1 are on GitHub in that branch; `main` is still version 1.4.0
 - **Packages**: Electron 35 to 45, electron-builder 25 to 26. `npm audit` went from 18 reports (1 critical, 13 high) to 8 (1 high, 7 moderate). All 8 are inside electron-builder, which only runs when you make the .exe; the app itself has none. A fix needs electron-builder 27, which is not out yet.
 - **CI** in `.github/workflows/check.yml` for Windows and Linux runs on every push.
 
+### What Stage 2 changed
+- **The big context is split**: `src/core/` holds the rules without any React and is what the tests cover, `src/context/use*.ts` holds the state, and `useOrchestrator()` still gives the screens everything.
+- **Chat remembers.** A tool goes on with its own session while that has heard every message; otherwise the whole chat is sent (`src/core/conversation.ts`). After any failure the whole chat is sent.
+- **Failover** (`src/core/failover.ts`) only happens at a limit, in chat and in every task step. The next AI is from another provider and gets the chat, what was already written and the request. Paid keys are only picked by themselves when nothing free is set up, or when the user allowed it in Settings.
+- **Tasks** (`src/core/taskRunner.ts`) run every step: work, then a check by another AI, or several opinions and a comparison. Only the work step may change files.
+- **"AI tools may change files"** is a setting, off by default, and is passed to every tool (`electron/adapters.cjs`).
+- **Routing** (`src/core/routing.ts`): the four policies really change the order. Preview, chat, tasks and failover ask the same function.
+- **Figures** are counted from real runs or reported by the tools. An estimate says so and never blocks or ranks an AI. Unknown is shown as "not reported". The price Claude Code prints is what the run would cost with a key, and is labelled like that.
+- **DEMO** sends nothing; the gate is in `src/utils/realBridge.ts`.
+- **One saved state** with a version: `smart-ai-state-2.json` next to the old file, or `smart_ai_state_v2` in the browser. A damaged one is set aside, a newer one is left alone. Keys are never in it.
+- Stop button, time limit, live text for every AI, live model lists for keys and Ollama.
+
 ### Tests
 `npm test`. The tools in `tests/standIn.ts` are stand-ins: **never let a test start a real AI tool or read the real home folder.**
 
 ### Not checked yet
 - A real Windows computer: npm's own `.cmd` files, stopping a tool, sign-in windows, the key store.
 - The packed .exe. The Electron window itself was tried on Linux with stand-in tools: folders, runs, old state, blocked navigation, blocked web access and the single copy all worked.
-- The real tools. The output formats come from their documentation.
+- The real tools. The output formats and the permission flags come from their documentation. Try "may change files" off with each real tool first, in a folder that does not matter.
+- Stage 2 on Windows: the CI only runs on a push.
 
-### Known, and planned for Stage 2
-- Chat still sends only the last message. A task still runs only its first step.
-- The usage bars, `$0.01` costs, "Reset quotas" and the percentages after signing in again are still made up.
-- DEMO mode still makes real calls. The routing policy does not change the choice.
-- `agy` may edit files in the chosen folder without asking when it runs without a screen. A "may change files" choice is needed.
-- Fonts come from the system until Stage 4 puts Inter and JetBrains Mono into the app.
+### Known limits
+- **MCP servers and plugins are only a list** (Stage 3). Writing `@name` in a message sends that word and nothing else.
+- "Work" and "personal" use of the same tool needs separate config folders for each tool. The app only knows one sign-in per tool, plus keys. It never switches between accounts of one provider by itself.
+- The window buttons, Ctrl K, Ctrl N and the search box do little or nothing yet (Stage 4). Fonts come from the system until then.
 
 ---
 
