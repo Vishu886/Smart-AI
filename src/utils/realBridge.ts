@@ -7,7 +7,7 @@ export interface DiscoveredMcp {
   trigger: string;
   transport: 'stdio' | 'http';
   commandOrUrl: string;
-  source: 'agy' | 'claude' | 'codex';
+  source: 'agy' | 'claude' | 'gemini';
 }
 
 export interface DiscoveredPlugin {
@@ -53,7 +53,7 @@ export interface AgentStreamEvent {
 export type KeyProvider = 'openai' | 'anthropic' | 'gemini';
 
 /** Why a run did not finish. `limit` can move to another AI, the others need the user. */
-export type FailReason = 'limit' | 'login' | 'timeout' | 'stopped' | 'missing' | 'folder' | 'trust' | 'other';
+export type FailReason = 'limit' | 'login' | 'timeout' | 'stopped' | 'missing' | 'folder' | 'trust' | 'mcp' | 'approval' | 'refused' | 'other';
 
 /** Token counts and cost are only there when the tool or provider reported them. */
 export interface RunResult {
@@ -70,6 +70,40 @@ export interface RunResult {
   tooLong?: boolean;
   /** What the tool itself said about its limit. `resetsAt` is in ms. */
   limit?: { reached: boolean; resetsAt?: number; usedPct?: number; window?: '5h' | 'weekly' };
+}
+
+/** An MCP server for a run. The values of its variables are looked up by name on the other side. */
+export interface ServerSpec {
+  id: string;
+  key: string;
+  allTools?: boolean;
+  transport?: 'stdio' | 'http';
+  target?: string;
+  secrets?: string[];
+  from?: { source: 'claude' | 'agy' | 'gemini'; key: string };
+}
+
+/** A question for the user. Only `npm run dev` asks in the page, the desktop app has its own window for it. */
+export interface Question {
+  id: string;
+  title: string;
+  text: string;
+  detail: string;
+}
+
+export interface CommandResult {
+  ok: boolean;
+  code?: number;
+  output?: string;
+  reason?: FailReason;
+  error?: string;
+}
+export interface CheckResult {
+  ok: boolean;
+  name?: string;
+  tools?: { name: string; readOnly: boolean }[];
+  reason?: FailReason;
+  error?: string;
 }
 
 export interface KeysInfo {
@@ -118,6 +152,7 @@ export interface RunRequest {
   timeoutSec?: number;
   /** Only when the user allowed it. Without it the tools may read, but not change files. */
   mayEdit?: boolean;
+  servers?: ServerSpec[];
 }
 
 type Answer<T = object> = { ok: boolean; error?: string } & T;
@@ -127,7 +162,7 @@ interface SmartAiElectronApi {
   scanLocalEnv: () => Promise<LocalEnvScanResult>;
   getLiveUsage: () => Promise<LiveUsageResult>;
   keysInfo: () => Promise<KeysInfo>;
-  saveKey: (p: { id: string; provider: KeyProvider; value: string }) => Promise<Answer<{ kept?: 'encrypted' | 'session' }>>;
+  saveKey: (p: { id: string; provider: KeyProvider | 'mcp'; value: string }) => Promise<Answer<{ kept?: 'encrypted' | 'session' }>>;
   removeKey: (p: { id: string }) => Promise<Answer>;
   eraseOldKeys: () => Promise<Answer>;
   verifyApiKey: (p: { provider: KeyProvider; value: string } | { id: string }) => Promise<Answer<{ count?: number }>>;
@@ -136,6 +171,9 @@ interface SmartAiElectronApi {
   triggerCliLogin: (p: { providerId: string; forceNew: boolean }) => Promise<{ ok: boolean; message?: string; error?: string }>;
   runAgentStream: (p: RunRequest) => Promise<RunResult>;
   stopRun: (p: { runId: string }) => Promise<Answer>;
+  checkServer: (p: { runId: string; server: ServerSpec; folderPath?: string }) => Promise<CheckResult>;
+  runCommand: (p: { runId: string; command: string; folderPath: string; timeoutSec?: number }) => Promise<CommandResult>;
+  canRun: (p: { commands: string[] }) => Promise<Answer<{ can?: boolean[] }>>;
   onAgentStream: (cb: (evt: AgentStreamEvent) => void) => () => void;
   saveHandover: (p: { content: string; folderPath: string }) => Promise<Answer<{ path?: string }>>;
   selectFolder: () => Promise<string | null>;
@@ -206,7 +244,7 @@ export async function fetchKeysInfo(): Promise<KeysInfo | null> {
 }
 
 /** Hands a key over once. There is no way to read it back into the page. */
-export async function saveApiKey(id: string, provider: KeyProvider, value: string): Promise<Answer<{ kept?: 'encrypted' | 'session' }>> {
+export async function saveApiKey(id: string, provider: KeyProvider | 'mcp', value: string): Promise<Answer<{ kept?: 'encrypted' | 'session' }>> {
   const p = { id, provider, value: value.trim() };
   if (window.smartAi) return window.smartAi.saveKey(p);
   return (await devCall<Answer<{ kept?: 'encrypted' | 'session' }>>('save-key', p)) ?? NOT_CONNECTED;
@@ -262,7 +300,43 @@ export async function stopRun(runId: string): Promise<void> {
  * Runs one request, once. If the connection breaks half way it is reported as a failure and never started again by
  * itself: the tool may already have changed files or used up part of a limit.
  */
-export async function runAgent(request: RunRequest, onEvent: (evt: AgentStreamEvent) => void): Promise<RunResult> {
+export const runAgent = (request: RunRequest, onEvent: (evt: AgentStreamEvent) => void): Promise<RunResult> => withQuestions(() => runOnce(request, onEvent));
+
+/** Starts or calls a server and lists its tools. */
+export async function checkServer(server: ServerSpec, folderPath?: string): Promise<CheckResult> {
+  if (demo) return DEMO_OFF;
+  const p = { runId: newRunId(), server, folderPath };
+  if (window.smartAi) return window.smartAi.checkServer(p);
+  return withQuestions(async () => (await devCall<CheckResult>('check-server', p)) ?? NOT_CONNECTED);
+}
+
+/** Runs the command of a plugin. In DEMO mode nothing is started. */
+export async function runCommand(p: { runId: string; command: string; folderPath: string; timeoutSec?: number }): Promise<CommandResult> {
+  if (demo) return { ok: true, code: 0, output: '(Demo: this command was not started)' };
+  if (window.smartAi) return window.smartAi.runCommand(p);
+  return withQuestions(async () => (await devCall<CommandResult>('run-command', p)) ?? NOT_CONNECTED);
+}
+
+/** For each command whether its program is installed, or null when nobody can tell. */
+export async function canRun(commands: string[]): Promise<boolean[] | null> {
+  if (demo) return null;
+  const res = window.smartAi ? await window.smartAi.canRun({ commands }) : await devCall<Answer<{ can?: boolean[] }>>('can-run', { commands });
+  return res?.can ?? null;
+}
+
+/** `npm run dev` only: shows the question here and tries again. Nothing was started before the answer. */
+async function withQuestions<T extends { ok: boolean; reason?: FailReason; error?: string }>(start: () => Promise<T>): Promise<T> {
+  for (;;) {
+    const res = await start();
+    const ask = (res as T & { ask?: Question }).ask;
+    if (res.reason !== 'approval' || !ask) return res;
+    const yes = window.confirm(`${ask.title}\n\n${ask.text}\n\n${ask.detail}\n\nOK allows it until "npm run dev" is stopped.`);
+    const told = await devCall<Answer>('approve', { id: ask.id, reply: yes ? 'always' : 'no' });
+    if (!yes || !told?.ok) return { ...res, reason: 'refused', error: yes ? told?.error ?? NOT_CONNECTED.error : 'It was not allowed, so nothing was started' };
+  }
+}
+
+async function runOnce(request: RunRequest, onEvent: (evt: AgentStreamEvent) => void): Promise<RunResult> {
   if (demo) return runDemo(request, onEvent);
   if (window.smartAi) {
     const unsubscribe = window.smartAi.onAgentStream((evt) => {

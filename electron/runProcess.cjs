@@ -23,7 +23,7 @@ function killTree(child, platform = process.platform) {
   setTimeout(() => send('SIGKILL'), 3000).unref();
 }
 
-function startProcess({ file, args = [], cwd, env = process.env, input = '', timeoutMs = 600000, onLine }) {
+function startProcess({ file, args = [], cwd, env = process.env, input = '', keepOpen = false, timeoutMs = 600000, onLine }) {
   let child;
   let ended = null; // 'timeout' | 'stopped'
   const result = new Promise((resolve) => {
@@ -63,7 +63,7 @@ function startProcess({ file, args = [], cwd, env = process.env, input = '', tim
     });
     child.stderr.on('data', (text) => keep('stderr', text));
     child.stdin.on('error', () => {}); // the program may end without reading everything
-    child.stdin.end(input, 'utf8');
+    if (!keepOpen) child.stdin.end(input, 'utf8');
 
     let finished = false;
     const finish = (extra) => {
@@ -78,6 +78,8 @@ function startProcess({ file, args = [], cwd, env = process.env, input = '', tim
   });
   return {
     result,
+    /** Only with keepOpen, for a program that is talked to */
+    write: (text) => child?.stdin.writable && child.stdin.write(text, 'utf8'),
     stop() {
       ended ||= 'stopped';
       if (child) killTree(child);

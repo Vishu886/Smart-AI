@@ -14,6 +14,16 @@
  * read(message, state, emit) looks at one JSON line. It fills in state: text, sessionId, model, tokensIn, tokensOut,
  * costUsd, limit, error, finished.
  */
+const path = require('path');
+
+/**
+ * MCP servers for one run: `servers` is [{ key, name, own, url, headers, file, args, env, tools }]. `own` is set when the
+ * tool has the server in its own settings, `tools` are the names it may use. Nothing is written to the user's settings.
+ * Sources, 2026-12-29: code.claude.com/docs/en/mcp and /permissions; codex-rs/config/src/mcp_types.rs and the Codex
+ * config-advanced page; gemini-cli docs/tools/mcp-server.md and docs/reference/configuration.md;
+ * antigravity.google/docs/cli/mcp and /permissions. Antigravity has no way to get a server for one run only.
+ */
+const clash = (message) => Object.assign(new Error(message), { reason: 'mcp' });
 const kindOf = (tool) => {
   if (/view|read|list|grep|glob|find|search|explore|fetch/i.test(tool)) return 'explore';
   if (/write|edit|replace|patch|file_change/i.test(tool)) return 'edit';
@@ -54,12 +64,19 @@ function claudeLimit(info) {
 const claude = {
   bin: 'claude',
   login: ['auth', 'login'],
-  start: ({ prompt, sessionId, model, mayEdit }) => ({
+  mcp(servers, { writeFile }) {
+    const added = servers.filter((s) => !s.own);
+    const config = Object.fromEntries(added.map((s) => [s.name, s.url ? { type: 'http', url: s.url, headers: s.headers } : { type: 'stdio', command: s.file, args: s.args, env: s.env }]));
+    const allowed = servers.flatMap((s) => s.tools.map((t) => `mcp__${s.name.replace(/[^\w-]/g, '_')}__${t}`));
+    return { extra: [...(added.length ? ['--mcp-config', writeFile('mcp.json', { mcpServers: config })] : []), '--allowedTools', allowed.join(',')] };
+  },
+  start: ({ prompt, sessionId, model, mayEdit, extra = [] }) => ({
     args: [
       ...(mayEdit ? ['--permission-mode', 'acceptEdits'] : ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob']),
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       ...(model ? ['--model', model] : []),
       ...(sessionId ? ['--resume', sessionId] : []),
+      ...extra,
     ],
     input: prompt,
   }),
@@ -100,10 +117,37 @@ const claude = {
 const codex = {
   bin: 'codex',
   login: ['login'],
-  start: ({ prompt, sessionId, model, mayEdit }) => ({
+  /** Passwords go through the environment, because other programs can read the arguments of a running one. */
+  mcp(servers) {
+    const env = {};
+    const extra = [];
+    const put = (name, value) => {
+      if (/^(?:OPENAI|CODEX)_/i.test(name) || (name in env && env[name] !== value)) throw clash(`Codex cannot pass ${name} on to this server. Use another AI for it.`);
+      env[name] = value;
+    };
+    servers.forEach((s, n) => {
+      const set = (key, value) => extra.push('-c', `mcp_servers.${s.name}.${key}=${toml(value)}`);
+      if (s.url) {
+        set('url', s.url);
+        const names = Object.keys(s.headers).map((h, i) => [h, `SMART_AI_HEADER_${n}_${i}`]);
+        for (const [h, name] of names) put(name, s.headers[h]);
+        if (names.length) set('env_http_headers', Object.fromEntries(names));
+      } else {
+        set('command', s.file);
+        set('args', s.args);
+        for (const [k, v] of Object.entries(s.env)) put(k, v);
+        if (Object.keys(s.env).length) set('env_vars', Object.keys(s.env));
+      }
+      set('enabled_tools', s.tools);
+      set('default_tools_approval_mode', 'approve');
+      set('required', true);
+    });
+    return { extra, env };
+  },
+  start: ({ prompt, sessionId, model, mayEdit, extra = [] }) => ({
     // --sandbox belongs to `exec` and has to stand before `resume`.
     // The folder was already approved in Smart AI, so it does not have to be a git repository as well.
-    args: ['exec', '--sandbox', mayEdit ? 'workspace-write' : 'read-only', ...(sessionId ? ['resume', sessionId] : []), '--json', '--skip-git-repo-check', ...(model ? ['--model', model] : []), '-'],
+    args: ['exec', '--sandbox', mayEdit ? 'workspace-write' : 'read-only', ...extra, ...(sessionId ? ['resume', sessionId] : []), '--json', '--skip-git-repo-check', ...(model ? ['--model', model] : []), '-'],
     input: prompt,
   }),
   read(m, state, emit) {
@@ -138,6 +182,20 @@ const gemini = {
   login: null,
   // `--resume` takes a list number, not a session id, so the whole conversation is sent each time.
   resumes: false,
+  /**
+   * There is no flag for it. The lowest layer of settings can be read from another file, so the servers are added there,
+   * next to what that layer already holds. `trust` only means that these tools are not asked about again.
+   */
+  mcp(servers, { writeFile, readFile, platform, env }) {
+    const base = platform === 'win32' ? 'C:\\ProgramData\\gemini-cli' : platform === 'darwin' ? '/Library/Application Support/GeminiCli' : '/etc/gemini-cli';
+    const system = env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
+    const old = readFile(env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH || path.join(system ? path.dirname(system) : base, 'system-defaults.json')) || {};
+    const mine = Object.fromEntries(servers.map((s) => [
+      s.name,
+      { ...(s.url ? { httpUrl: s.url, headers: s.headers } : { command: s.file, args: s.args, env: s.env }), trust: true, includeTools: s.tools },
+    ]));
+    return { env: { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: writeFile('gemini.json', { ...old, mcpServers: { ...old.mcpServers, ...mine } }) } };
+  },
   start: ({ prompt, model, mayEdit }) => ({
     // In `default` everything that would need a question is refused, because nobody can answer it.
     args: ['--approval-mode', mayEdit ? 'auto_edit' : 'default', '--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
@@ -166,11 +224,24 @@ const agy = {
    * Without --mode it changes files by itself, so "no" is a rule for this one run. Such a rule replaces the user's own
    * list of permissions, which is why that list is passed along in `permissions`.
    */
-  start: ({ prompt, sessionId, model, mayEdit, permissions = {} }) => ({
+  mcp(servers) {
+    const other = servers.find((s) => !s.own);
+    if (other) throw clash(`Antigravity only uses servers from its own settings. Add ${other.key} there with "agy mcp add", or choose another AI.`);
+    return { allow: servers.flatMap((s) => s.tools.map((t) => `mcp(${s.name}/${t})`)) };
+  },
+  start: ({ prompt, sessionId, model, mayEdit, permissions = {}, allow = [] }) => ({
     args: [
-      ...(mayEdit
-        ? ['--mode', 'accept-edits']
-        : ['--settings', JSON.stringify({ agentMode: '', permissions: { ...permissions, deny: [...(permissions.deny || []), 'write_file(*)', 'command(*)'] } })]),
+      ...(mayEdit ? ['--mode', 'accept-edits'] : []),
+      ...(mayEdit && !allow.length
+        ? []
+        : ['--settings', JSON.stringify({
+            ...(mayEdit ? {} : { agentMode: '' }),
+            permissions: {
+              ...permissions,
+              ...(allow.length ? { allow: [...(permissions.allow || []), ...allow] } : {}),
+              ...(mayEdit ? {} : { deny: [...(permissions.deny || []), 'write_file(*)', 'command(*)'] }),
+            },
+          })]),
       '--input-format', 'stream-json', '--output-format', 'stream-json',
       ...(model ? ['--model', model] : []),
       ...(sessionId ? ['--conversation', sessionId] : []),
@@ -201,6 +272,12 @@ const agy = {
     }
   },
 };
+
+/** A TOML value. JSON strings are valid TOML strings except for the character DEL, which JSON leaves as it is. */
+const toml = (v) =>
+  Array.isArray(v) ? `[${v.map(toml).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${toml(k)}=${toml(x)}`).join(',')}}`
+  : JSON.stringify(v).replace(/\x7f/g, '\\u007f');
 
 const ADAPTERS = { 'claude-cli': claude, 'chatgpt-cli': codex, 'gemini-cli': gemini, 'agy-cli': agy };
 

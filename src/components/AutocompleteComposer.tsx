@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useOrchestrator } from '../context/OrchestratorContext';
+import { isOurs, tokensIn } from '../core/extensions';
 
 interface AutocompleteComposerProps {
   value: string;
@@ -10,11 +11,14 @@ interface AutocompleteComposerProps {
 }
 
 export const HighlightedTokens: React.FC<{ text: string }> = ({ text }) => {
-  const parts = text.split(/(@[a-zA-Z0-9_-]+|\/[a-zA-Z0-9_-]+)/g);
+  const { mcps, plugins } = useOrchestrator();
+  const known = new Set([...mcps, ...plugins.filter(isOurs)].map((x) => x.trigger));
+  const used = tokensIn(text).filter((t) => known.has(t));
+  const parts = used.length ? text.split(new RegExp(`(${used.map((t) => `${t}(?![\\w-])`).join('|')})`, 'gi')) : [text];
   return (
     <>
       {parts.map((part, idx) => {
-        if (part.startsWith('@') || part.startsWith('/')) {
+        if (known.has(part.toLowerCase())) {
           return (
             <span
               key={idx}
@@ -57,7 +61,7 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
     }
     if (triggerType === '/') {
       return plugins
-        .filter((p) => p.enabled && p.trigger.toLowerCase().includes(`/${query.toLowerCase()}`))
+        .filter((p) => isOurs(p) && p.enabled && p.trigger.toLowerCase().includes(`/${query.toLowerCase()}`))
         .map((p) => ({
           id: p.id,
           label: p.trigger,
@@ -133,11 +137,11 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
     }
   };
 
-  // Extract attached @ and / tokens to display as live styled pills underneath
+  // Only what will really be used is shown as attached
   const tokens = useMemo(() => {
-    const matches = value.match(/(@[a-zA-Z0-9_-]+|\/[a-zA-Z0-9_-]+)/g);
-    return matches ? Array.from(new Set(matches)) : [];
-  }, [value]);
+    const known = new Set([...mcps, ...plugins.filter(isOurs)].filter((x) => x.enabled).map((x) => x.trigger));
+    return tokensIn(value).filter((t) => known.has(t));
+  }, [value, mcps, plugins]);
 
   return (
     <div className="relative">
@@ -171,7 +175,7 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
         <div className="absolute left-0 right-0 bottom-full mb-2 z-50 rounded-xl bg-[#111827] border border-[#8755F5]/60 shadow-2xl overflow-hidden">
           <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between text-[11px] text-[#AAB5C9]">
             <span className="font-semibold tracking-wide uppercase">
-              {triggerType === '@' ? 'MCP SERVERS & FILES (@)' : 'PLUGINS & WORKFLOWS (/)'}
+              {triggerType === '@' ? 'MCP SERVERS (@)' : 'PLUGINS & WORKFLOWS (/)'}
             </span>
             <span className="font-mono text-[#A36AFF]">
               {triggerType === '@' ? 'Tab to insert' : 'Enter to attach'}

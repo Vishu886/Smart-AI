@@ -163,7 +163,7 @@ export const SpecSheetView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-xl bg-[#111827] border border-[var(--color-border-hairline)] overflow-hidden">
             <div className="px-3.5 py-2 border-b border-[#1E293B] flex justify-between text-[11px] text-[#AAB5C9]">
-              <span className="font-semibold">MCP SERVERS & FILES (@)</span>
+              <span className="font-semibold">MCP SERVERS (@)</span>
               <span className="font-mono">Click or Tab to insert</span>
             </div>
             <div className="p-2 space-y-1 font-mono text-[12px]">

@@ -13,6 +13,9 @@ const { startProcess } = require('./runProcess.cjs');
 const { ADAPTERS, reasonFor } = require('./adapters.cjs');
 const { ask, listModels, PROVIDER_OF } = require('./providers.cjs');
 const { readJson } = require('./files.cjs');
+const { createApprovals } = require('./approvals.cjs');
+const { createMcp } = require('./mcp.cjs');
+const { readCommand, showWords, visible } = require('./commandLine.cjs');
 const validate = require('./validate.cjs');
 
 const LOGIN_PAGES = {
@@ -21,6 +24,9 @@ const LOGIN_PAGES = {
   'chatgpt-cli': 'https://chatgpt.com/auth/login',
   'gemini-cli': 'https://aistudio.google.com/apikey',
 };
+
+/** Which settings file belongs to which tool, see CONFIGS in mcp.cjs */
+const SOURCE_OF = { claude: 'claude', agy: 'agy', gemini: 'gemini' };
 
 /** One text for tools that take a single prompt. */
 function asPrompt(system, messages) {
@@ -35,7 +41,7 @@ function asPrompt(system, messages) {
 
 /** A command as shown on the screen, with passwords and tokens left out. */
 function shownCommand(val) {
-  const url = val?.url || val?.serverUrl;
+  const url = val?.httpUrl || val?.url || val?.serverUrl;
   if (url) return String(url).replace(/[?#].*$/, '').replace(/\/\/[^/@]*@/, '//');
   let hideNext = false;
   const args = (Array.isArray(val?.args) ? val.args : []).map((a) => {
@@ -53,6 +59,9 @@ function shownCommand(val) {
   return val?.command ? [val.command, ...args].join(' ') : 'configured';
 }
 
+/** The end of a long output says more than its beginning. */
+const tail = (text, max = 20000) => (text.length > max ? `[… ${text.length - max} characters left out]\n${text.slice(-max)}` : text);
+
 function createBridge({
   home = os.homedir(),
   env = process.env,
@@ -61,18 +70,83 @@ function createBridge({
   folders,
   keys,
   askGeminiTrust = async () => false,
+  approvals = createApprovals(),
 }) {
   const runs = new Map();
   const tool = (name) => findTool(name, { env, platform });
+  const mcp = createMcp({ home, env, platform, fetch, keys, approvals });
+
+  /** Leaves out what the app itself needs and the programs it starts must not see. */
+  const cleanEnv = () => {
+    const copy = { ...env };
+    delete copy.ELECTRON_RUN_AS_NODE;
+    return copy;
+  };
+
+  /** Runs `job` under a name that stopRun knows. */
+  async function underName(runId, job) {
+    if (runs.has(runId)) return { ok: false, reason: 'other', error: 'This run was already started' };
+    const control = new AbortController();
+    const run = { stopped: false, stop: () => control.abort() };
+    runs.set(runId, run);
+    try {
+      return await job(run, control.signal);
+    } catch (err) {
+      return run.stopped ? { ok: false, reason: 'stopped', error: 'Stopped' } : { ok: false, reason: err.reason || 'other', error: err.message, ask: err.ask };
+    } finally {
+      runs.delete(runId);
+    }
+  }
+
+  /** Starts or calls the server for real and says which tools it has. */
+  async function checkServer(input) {
+    const p = validate.checkServer(input);
+    return underName(p.runId, async (_run, signal) => {
+      const folder = folders.use(p.folderPath);
+      if (folder.error) return { ok: false, reason: 'folder', error: folder.error };
+      const { name, tools } = await mcp.prepare(p.server, { cwd: folder.path, signal, fresh: true });
+      return { ok: true, name, tools };
+    });
+  }
+
+  /** One command of a plugin, without a shell, in a folder the user chose, after they allowed exactly this. */
+  async function runCommand(input) {
+    const p = validate.command(input);
+    return underName(p.runId, async (run) => {
+      const folder = folders.use(p.folderPath);
+      if (folder.error) return { ok: false, reason: 'folder', error: folder.error };
+      const cmd = readCommand(p.command, { env, platform });
+      if (cmd.error) return { ok: false, reason: cmd.missing ? 'missing' : 'other', error: cmd.error };
+      const no = await approvals.need(
+        { kind: 'command', words: cmd.shown, file: cmd.file, folder: folder.path },
+        {
+          title: 'Run this command?',
+          text: showWords(cmd.shown),
+          detail: `In the folder ${visible(folder.path)}\nIt runs with your rights and can change files. It may also start programs that belong to the project in that folder.`,
+        }
+      );
+      if (no?.ask) return { ok: false, reason: 'approval', error: 'This command has to be allowed first', ask: no.ask };
+      if (no) return { ok: false, reason: 'refused', error: 'The command was not allowed' };
+      if (run.stopped) return { ok: false, reason: 'stopped', error: 'Stopped' };
+      const job = startProcess({ file: cmd.file, args: cmd.args, cwd: folder.path, env: { ...cleanEnv(), NO_COLOR: '1' }, timeoutMs: p.timeoutSec * 1000 });
+      run.stop = job.stop;
+      const out = await job.result;
+      const output = tail([out.stdout, out.stderr].map((t) => t.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim()).filter(Boolean).join('\n'));
+      if (out.ended === 'stopped') return { ok: false, reason: 'stopped', error: 'Stopped', output };
+      if (out.ended === 'timeout') return { ok: false, reason: 'timeout', error: `Still busy after ${p.timeoutSec} seconds, so it was stopped`, output };
+      if (out.ended === 'error') return { ok: false, reason: 'other', error: out.error, output };
+      return { ok: true, code: out.code ?? -1, output };
+    });
+  }
+
+  /** For each command whether its program is on this computer. Starts nothing. */
+  const canRun = (input) => ({ ok: true, can: validate.commands(input).map((c) => !readCommand(c, { env, platform }).error) });
 
   async function scanLocalEnv() {
     const shown = (name) => tool(name)?.shown || null;
     const [agyBin, claudeBin, codexBin, geminiBin, ollamaBin] = ['agy', 'claude', 'codex', 'gemini', 'ollama'].map(shown);
 
     const claudeCfg = readJson(path.join(home, '.claude.json'));
-    const agyMcpCfg =
-      readJson(path.join(home, '.gemini', 'config', 'mcp_config.json')) ||
-      readJson(path.join(home, '.agy', 'mcp_config.json'));
     const geminiAccounts = readJson(path.join(home, '.gemini', 'google_accounts.json'));
     const geminiOauth = readJson(path.join(home, '.gemini', 'oauth_creds.json'));
     const codexAuth = readJson(path.join(home, '.codex', 'auth.json'));
@@ -96,32 +170,16 @@ function createBridge({
     const geminiAuthType = String(geminiSettings?.security?.auth?.selectedType || '');
     const agyPlan = geminiAuthType === 'oauth-personal' ? 'PERSONAL' : agyAuthenticated ? 'OAUTH' : 'FREE';
 
-    const discoveredMcps = [];
-    const rawAgyMcps = agyMcpCfg?.mcpServers || {};
-    for (const [key, val] of Object.entries(rawAgyMcps)) {
-      const cmd = shownCommand(val);
-      discoveredMcps.push({
-        id: `mcp-agy-${key}`,
+    const discoveredMcps = ['agy', 'claude', 'gemini'].flatMap((source) =>
+      Object.entries(mcp.ownServers(source)).map(([key, val]) => ({
+        id: `mcp-${source}-${key.replace(/[^\w.-]/g, '-')}`,
         name: key,
-        trigger: `@${key.replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase()}`,
-        transport: val?.url || val?.serverUrl ? 'http' : 'stdio',
-        commandOrUrl: cmd,
-        source: 'agy',
-      });
-    }
-
-    const rawClaudeMcps = claudeCfg?.mcpServers || {};
-    for (const [key, val] of Object.entries(rawClaudeMcps)) {
-      const cmd = shownCommand(val);
-      discoveredMcps.push({
-        id: `mcp-claude-${key}`,
-        name: key,
-        trigger: `@${key.replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase()}`,
-        transport: val?.url ? 'http' : 'stdio',
-        commandOrUrl: cmd,
-        source: 'claude',
-      });
-    }
+        trigger: `@${key.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}`,
+        transport: val?.httpUrl || val?.url || val?.serverUrl ? 'http' : 'stdio',
+        commandOrUrl: shownCommand(val),
+        source,
+      }))
+    );
 
     const discoveredPlugins = [];
     const pluginsDir = path.join(home, '.gemini', 'config', 'plugins');
@@ -173,7 +231,7 @@ function createBridge({
         claudePlan,
         geminiAuthenticated: Boolean(geminiOauth || googleAccount),
         codexAuthenticated: Boolean(codexAuth),
-        agyMcpCount: Object.keys(rawAgyMcps).length,
+        agyMcpCount: Object.keys(mcp.ownServers('agy')).length,
         ollamaModels,
         discoveredMcps,
         discoveredPlugins,
@@ -263,6 +321,7 @@ function createBridge({
       const key = p.accountId ? await keys.get(p.accountId) : null;
       const provider = p.agentId === 'ollama-local' ? 'ollama' : key ? PROVIDER_OF[p.agentId] : null;
       if (key && key.provider !== provider) res = { ok: false, reason: 'login', error: 'The saved key belongs to another provider' };
+      else if (provider && p.servers.length) res = { ok: false, reason: 'mcp', error: 'MCP servers only work with the installed tools, not with an API key or Ollama' };
       else if (provider) res = await runApi(p, run, provider, key, emit);
       else if (ADAPTERS[p.agentId]) res = await runTool(p, run, ADAPTERS[p.agentId], emit);
       else res = { ok: false, reason: 'login', error: `Add an API key for ${p.agentId} in Agents & Accounts.` };
@@ -313,8 +372,7 @@ function createBridge({
     const folder = folders.use(p.folderPath);
     if (folder.error) return { ok: false, reason: 'folder', error: folder.error };
 
-    const runEnv = { ...env };
-    delete runEnv.ELECTRON_RUN_AS_NODE;
+    const runEnv = cleanEnv();
     if (adapter.bin === 'gemini') {
       // Gemini refuses to work without a screen in a folder it does not trust. That is the user's decision, once per folder.
       let trust = folder.scratch || folders.geminiTrust(folder.path);
@@ -325,8 +383,49 @@ function createBridge({
       if (!trust) return { ok: false, reason: 'trust', error: `Gemini may not work in ${folder.path} yet` };
       runEnv.GEMINI_CLI_TRUST_WORKSPACE = 'true';
     }
+    // The servers come first: when one of them does not work, nothing is sent to the AI.
+    const servers = [];
+    for (const spec of p.servers) {
+      const control = new AbortController();
+      run.stop = () => control.abort();
+      if (run.stopped) break;
+      emit({ type: 'tool', kind: 'command', status: 'running', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}` });
+      try {
+        const own = SOURCE_OF[adapter.bin] !== undefined && spec.from?.source === SOURCE_OF[adapter.bin];
+        const server = await mcp.prepare(spec, { cwd: folder.path, signal: control.signal });
+        const tools = server.tools.filter((t) => (p.mayEdit || spec.allTools || t.readOnly) && /^[\w./-]+$/.test(t.name)).map((t) => t.name);
+        if (!tools.length) {
+          throw Object.assign(new Error(server.tools.length ? 'None of its tools is marked as only reading, and AI tools may not change anything now. Allow all its tools in MCPs if you trust it.' : 'It has no tools'), { reason: 'mcp' });
+        }
+        servers.push({ ...server, key: spec.key, own, name: own ? spec.from.key : `smart-ai-${spec.key}`, tools });
+        emit({ type: 'tool', kind: 'command', status: 'done', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: `Tools it may use: ${tools.join(', ')}` });
+      } catch (err) {
+        emit({ type: 'tool', kind: 'command', status: 'error', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: err.message });
+        if (run.stopped) break;
+        return { ok: false, reason: ['approval', 'refused'].includes(err.reason) ? err.reason : 'mcp', error: `@${spec.key}: ${err.message}`, ask: err.ask };
+      }
+    }
+    run.stop = () => {};
     if (run.stopped) return { ok: false, reason: 'stopped', error: 'Stopped' };
 
+    // What the tool reads for this run only. It may hold passwords, so nobody else can open it and it is deleted at the end.
+    let temp = null;
+    const writeFile = (name, data) => {
+      temp ??= fs.mkdtempSync(path.join(os.tmpdir(), 'smart-ai-'));
+      const file = path.join(temp, name);
+      fs.writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
+      return file;
+    };
+    try {
+      const more = servers.length ? adapter.mcp(servers, { writeFile, readFile: (f) => readJson(f), platform, env }) : {};
+      Object.assign(runEnv, more.env);
+      return await askTool(p, run, adapter, emit, { found, folder, runEnv, more });
+    } finally {
+      if (temp) fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  }
+
+  async function askTool(p, run, adapter, emit, { found, folder, runEnv, more }) {
     const goOn = p.sessionId && adapter.resumes !== false;
     const prompt = goOn ? p.messages[p.messages.length - 1].content : asPrompt(p.system, p.messages);
     const { args, input } = adapter.start({
@@ -334,6 +433,8 @@ function createBridge({
       sessionId: goOn ? p.sessionId : undefined,
       model: p.model,
       mayEdit: p.mayEdit,
+      extra: more.extra,
+      allow: more.allow,
       permissions: adapter.bin === 'agy' ? readJson(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'))?.permissions : undefined,
     });
     const state = { text: '', tools: new Map() };
@@ -554,7 +655,7 @@ function createBridge({
     }
   }
 
-  return { scanLocalEnv, verifyApiKey, testOllama, modelsFor, triggerCliLogin, runAgentPromptStream, stopRun, stopAll, getLiveUsage, saveHandoverFile };
+  return { checkServer, runCommand, canRun, scanLocalEnv, verifyApiKey, testOllama, modelsFor, triggerCliLogin, runAgentPromptStream, stopRun, stopAll, getLiveUsage, saveHandoverFile };
 }
 
 module.exports = { createBridge, asPrompt, shownCommand, LOGIN_PAGES };

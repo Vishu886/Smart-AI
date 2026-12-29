@@ -34,6 +34,8 @@ export interface RouteInput {
   runs: RunRecord[];
   /** Use a paid key although a free AI exists that is only waiting for its limit */
   allowPaid: boolean;
+  /** Only these AIs can do it, and only through their own tool, because MCP servers do not work with a key */
+  needs?: { agents: string[]; what: string };
   now?: number;
 }
 
@@ -68,6 +70,8 @@ export function quotaText(agent: AIAgent): string {
   return agent.fiveHourLeftPct !== undefined ? `About ${agent.fiveHourLeftPct}% (estimate)` : 'Not reported';
 }
 
+const canDo = (p: { agent: AIAgent; account?: AgentAccount }, needs: RouteInput['needs']): boolean => !needs || (needs.agents.includes(p.agent.id) && !p.account);
+
 export const isLimited = (agent: AIAgent, now = Date.now()): boolean => (agent.limitedUntil ?? 0) > now;
 
 const isUsable = (agent: AIAgent, now: number): boolean => agent.enabled && agent.status === 'READY' && !isLimited(agent, now);
@@ -91,7 +95,7 @@ export function rankAgents(input: RouteInput, skipProviders: ReadonlySet<string>
   const hasFree = all.some((p) => !p.paid && p.agent.enabled && (p.agent.status === 'READY' || p.agent.status === 'COOLDOWN'));
   const paidOk = policy !== 'Strict Local / CLI Only' && (allowPaid || !hasFree);
 
-  const picks = all.filter((p) => isUsable(p.agent, now) && !skipProviders.has(providerOf(p.agent.id)) && (!p.paid || paidOk));
+  const picks = all.filter((p) => isUsable(p.agent, now) && canDo(p, input.needs) && !skipProviders.has(providerOf(p.agent.id)) && (!p.paid || paidOk));
   const group = (p: Pick) => (p.paid ? 2 : p.agent.id === 'ollama-local' ? 1 : 0);
 
   if (policy === 'Lowest Latency') {
@@ -126,10 +130,18 @@ export function pickAgent(input: RouteInput, target = 'Auto'): Pick | { problem:
     if (isLimited(agent, now)) return { problem: `${agent.id} is waiting for its limit. Choose another AI, or Auto.` };
     if (!isUsable(agent, now)) return { problem: `${agent.id} is not ready. Set it up in Agents & Accounts, or choose Auto.` };
     const account = accountFor(agent, accounts);
+    if (!canDo({ agent, account }, input.needs)) {
+      const { agents: able, what } = input.needs!;
+      return { problem: able.includes(agent.id) ? `${agent.id} uses an API key now, and ${what} only works with its own sign-in.` : `${agent.id} cannot use ${what}. ${able.length ? `Choose ${able.join(' or ')}, or change it in MCPs.` : 'No AI can use all of them together. See MCPs.'}` };
+    }
     return { agent, account, paid: agent.tier === 'PAID' || Boolean(account), reason: 'You chose it' };
   }
   const best = rankAgents(input)[0];
   if (best) return best;
+  if (input.needs && rankAgents({ ...input, needs: undefined }).length) {
+    const { agents: able, what } = input.needs;
+    return { problem: able.length ? `${what} works with ${able.join(' or ')}, and none of those is ready.` : `No AI can use ${what}. See MCPs.` };
+  }
   if (agents.some((a) => a.enabled && a.status === 'READY' && isLimited(a, now))) {
     return { problem: 'Every AI that may be used is waiting for its limit.' };
   }

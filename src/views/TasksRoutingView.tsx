@@ -372,10 +372,10 @@ export const TasksRoutingView: React.FC = () => {
 
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                  {step.tokensIn === undefined && step.tokensOut === undefined
+                  {step.agentId === 'command' ? 'run on this computer' : step.tokensIn === undefined && step.tokensOut === undefined
                     ? 'tokens not reported'
                     : `${(step.tokensIn ?? 0).toLocaleString()} in + ${(step.tokensOut ?? 0).toLocaleString()} out`}{' '}
-                  • {step.cost} • {(step.latencyMs / 1000).toFixed(1)} s
+                  {step.cost && `• ${step.cost} `}• {(step.latencyMs / 1000).toFixed(1)} s
                 </span>
                 <button
                   disabled={!step.output}

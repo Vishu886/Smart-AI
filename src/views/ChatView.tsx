@@ -154,6 +154,12 @@ export const ChatView: React.FC = () => {
                   <div key={msg.id} className="flex justify-end">
                     <div className="max-w-[85%] p-3.5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[13px]">
                       <HighlightedTokens text={msg.content} />
+                      {msg.sentAlong && (
+                        <details className="mt-2 text-[11px] text-[var(--color-text-muted)]">
+                          <summary className="cursor-pointer">Sent along with it</summary>
+                          <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono">{msg.sentAlong}</pre>
+                        </details>
+                      )}
                     </div>
                   </div>
                 ) : (

@@ -1,5 +1,6 @@
 /** What an AI gets to know of a chat. */
 import type { ChatMessage, ChatThread } from '../types/orchestrator';
+import { fullText } from './extensions';
 
 export interface Turn {
   role: 'user' | 'assistant';
@@ -14,7 +15,7 @@ export function historyFor(messages: ChatMessage[], maxChars = MAX_CHARS): Turn[
   const turns: Turn[] = [];
   for (const m of messages) {
     if (m.demo) continue;
-    const said = m.role === 'assistant' && m.failed ? m.partial && `${m.partial}\n\n[This answer was cut off.]` : m.content;
+    const said = m.role === 'assistant' && m.failed ? m.partial && `${m.partial}\n\n[This answer was cut off.]` : fullText(m);
     if (!said?.trim()) continue;
     const last = turns[turns.length - 1];
     // Two messages in a row from the same side happen when an answer failed. Some APIs refuse that.

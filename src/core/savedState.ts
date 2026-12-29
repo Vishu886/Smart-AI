@@ -1,6 +1,7 @@
 /** Everything that is kept between two starts, in one object with a version. Keys are never part of it. */
 import type { AIAgent, AgentAccount, AppMode, ChatThread, MCPServer, PluginHook, RoutingPolicy, RunRecord, TaskRun } from '../types/orchestrator';
 import { INITIAL_AGENTS, INITIAL_MCPS, INITIAL_PLUGINS } from '../data/mockData';
+import { cleanTrigger } from './extensions';
 import { POLICIES } from './routing';
 
 export const VERSION = 2;
@@ -53,6 +54,14 @@ export const isToolSignIn = (a: Pick<AgentAccount, 'id'>): boolean => /^acct-(?:
 const hasId = (x: any) => typeof x.id === 'string';
 const within = (v: unknown, min: number, max: number, other: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : other);
 
+const usable = (x: any) => hasId(x) && typeof x.trigger === 'string' && typeof x.name === 'string';
+const cleanServer = (m: MCPServer): MCPServer => ({
+  ...m,
+  trigger: cleanTrigger('@', m.trigger),
+  commandOrUrl: String(m.commandOrUrl ?? ''),
+  attachedAgents: Array.isArray(m.attachedAgents) ? m.attachedAgents : [],
+});
+
 /** Makes a complete, usable state out of whatever was stored. A damaged part costs that part, not everything. */
 export function cleanState(raw: any): SavedState {
   const s = raw?.settings ?? {};
@@ -84,8 +93,8 @@ export function cleanState(raw: any): SavedState {
       tier: isToolSignIn(a) ? a.tier : 'PAID',
       authStatus: a.authStatus === 'Expired' ? 'Expired' : 'Authenticated',
     })),
-    mcps: Array.isArray(raw?.mcps) ? list<MCPServer>(raw.mcps, hasId) : INITIAL_MCPS,
-    plugins: Array.isArray(raw?.plugins) ? list<PluginHook>(raw.plugins, hasId) : INITIAL_PLUGINS,
+    mcps: Array.isArray(raw?.mcps) ? list<MCPServer>(raw.mcps, usable).map(cleanServer) : INITIAL_MCPS,
+    plugins: Array.isArray(raw?.plugins) ? list<PluginHook>(raw.plugins, (p) => usable(p) && typeof p.command === 'string') : INITIAL_PLUGINS,
     chats,
     activeChatId: chats.some((t) => t.id === raw?.activeChatId) ? raw.activeChatId : chats[0]?.id ?? null,
     pinned: Array.isArray(raw?.pinned) ? raw.pinned.filter((p: unknown) => typeof p === 'string') : [],

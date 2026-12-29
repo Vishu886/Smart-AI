@@ -1,21 +1,115 @@
 import React, { useState } from 'react';
-import { Check, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Plus, Plug, RefreshCw, Trash2 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
+import { SERVER_TOOLS, ownerOf } from '../core/extensions';
+import type { MCPServer } from '../types/orchestrator';
 
-const AGENT_OPTIONS = ['claude-cli', 'agy-cli', 'chatgpt-cli', 'gemini-cli'];
+/** "NAME=value" or "Name: value", one on each line */
+function readValues(text: string): { name: string; value: string }[] | string {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const values = lines.map((l) => l.match(/^([A-Za-z_][\w-]*)\s*[=:]\s*(.+)$/));
+  const bad = values.findIndex((v) => !v);
+  if (bad >= 0) return `Line ${bad + 1} of the values has to look like NAME=value`;
+  return values.map((v) => ({ name: v![1], value: v![2] }));
+}
+
+const ServerRow: React.FC<{ mcp: MCPServer }> = ({ mcp }) => {
+  const { checks, checkMcp, changeMcp, removeMcp } = useOrchestrator();
+  const check = checks[mcp.id];
+  const owner = ownerOf(mcp);
+  const chip = (on: boolean) => `px-2 py-0.5 rounded font-mono text-[11px] border ${on ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]/60' : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-transparent'}`;
+  return (
+    <div className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[12px]">{mcp.trigger}</span>
+            <span className="px-2 py-0.5 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[11px] text-[var(--color-text-muted)]">{mcp.transport}</span>
+            {owner && <span className="px-2 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] font-mono text-[11px]">{mcp.source}</span>}
+            <span className="text-[14px] font-semibold">{mcp.name}</span>
+          </div>
+          <div className="font-mono text-[11px] text-[var(--color-text-muted)] truncate" title={mcp.commandOrUrl}>{mcp.commandOrUrl}</div>
+          {mcp.secretNames && mcp.secretNames.length > 0 && <div className="text-[11px] text-[var(--color-text-muted)]">Saved values: {mcp.secretNames.join(', ')}</div>}
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => checkMcp(mcp)}
+            disabled={check?.state === 'checking'}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] cursor-pointer disabled:opacity-60"
+          >
+            <Plug className="w-3 h-3" />
+            {check?.state === 'checking' ? 'Checking...' : 'Check'}
+          </button>
+          <button
+            onClick={() => changeMcp(mcp.id, { enabled: !mcp.enabled })}
+            aria-label={`Use ${mcp.trigger}`}
+            aria-pressed={mcp.enabled}
+            className={`w-5 h-5 rounded flex items-center justify-center cursor-pointer ${mcp.enabled ? 'bg-[#8755F5] text-white' : 'bg-[var(--color-input)] border border-[var(--color-border-hairline)]'}`}
+          >
+            {mcp.enabled && <Check className="w-3.5 h-3.5" />}
+          </button>
+          {!owner && (
+            <button onClick={() => removeMcp(mcp.id)} className="text-[11px] text-[var(--color-text-muted)] hover:text-[#F05868] inline-flex items-center gap-1 cursor-pointer">
+              <Trash2 className="w-3 h-3" />
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
+        <span>For:</span>
+        {owner && !SERVER_TOOLS.includes(owner) && <span className={chip(true)}>{owner}</span>}
+        {SERVER_TOOLS.map((agent) => {
+          const on = agent === owner || mcp.attachedAgents.includes(agent);
+          return (
+            <button
+              key={agent}
+              type="button"
+              disabled={agent === owner}
+              aria-pressed={on}
+              onClick={() => changeMcp(mcp.id, { attachedAgents: on ? mcp.attachedAgents.filter((a) => a !== agent) : [...mcp.attachedAgents, agent] })}
+              className={`${chip(on)} ${agent === owner ? '' : 'cursor-pointer'}`}
+            >
+              {agent}
+            </button>
+          );
+        })}
+        <label className="inline-flex items-center gap-1.5 ml-2 cursor-pointer">
+          <input type="checkbox" checked={Boolean(mcp.allTools)} onChange={(e) => changeMcp(mcp.id, { allTools: e.target.checked })} />
+          Always allow all its tools, also those that change something
+        </label>
+      </div>
+
+      {check?.state === 'done' && (
+        <div className={`text-[12px] whitespace-pre-wrap break-words ${check.ok ? 'text-[#16C784]' : 'text-[#F05868]'}`}>
+          {check.ok ? (
+            <>
+              It answers and has {check.tools?.length ?? 0} tools, {check.tools?.filter((t) => t.readOnly).length ?? 0} of them marked as only reading
+              {check.tools?.length ? <span className="block font-mono text-[11px] text-[var(--color-text-muted)] mt-1">{check.tools.map((t) => t.name).join(', ')}</span> : null}
+            </>
+          ) : (
+            check.error
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const McpServersView: React.FC = () => {
-  const { mcps, addMcp, toggleMcp, removeMcp, syncLocalEnvironment } = useOrchestrator();
+  const { mcps, addMcp, syncLocalEnvironment } = useOrchestrator();
 
-  const [filter, setFilter] = useState<'all' | 'agy' | 'claude' | 'codex' | 'orchestrator'>('all');
-  const [showForm, setShowForm] = useState(true);
-  const [name, setName] = useState('Local Postgres Analytics');
-  const [trigger, setTrigger] = useState('@postgres');
+  const [filter, setFilter] = useState<'all' | 'agy' | 'claude' | 'gemini' | 'orchestrator'>('all');
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState('');
+  const [trigger, setTrigger] = useState('@');
   const [transport, setTransport] = useState<'stdio' | 'http'>('stdio');
-  const [commandOrUrl, setCommandOrUrl] = useState(
-    'npx -y @modelcontextprotocol/server-postgres postgresql://localhost:5432/orchestrator'
-  );
-  const [attachedAgents, setAttachedAgents] = useState<string[]>(['claude-cli', 'agy-cli']);
+  const [commandOrUrl, setCommandOrUrl] = useState('');
+  const [attachedAgents, setAttachedAgents] = useState<string[]>(SERVER_TOOLS);
+  const [values, setValues] = useState('');
+  const [allTools, setAllTools] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
 
   const toggleAgent = (agentId: string) => {
     setAttachedAgents((prev) =>
@@ -23,20 +117,20 @@ export const McpServersView: React.FC = () => {
     );
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !trigger.trim() || !commandOrUrl.trim()) return;
-    addMcp({
-      name: name.trim(),
-      trigger: trigger.trim(),
-      transport,
-      commandOrUrl: commandOrUrl.trim(),
-      attachedAgents: attachedAgents.length ? attachedAgents : ['agy-cli'],
-      enabled: true,
-    });
+    const read = readValues(values);
+    if (typeof read === 'string') return setProblem(read);
+    if (!name.trim() || !commandOrUrl.trim()) return setProblem('Give it a name and a command or address');
+    const wrong = await addMcp({ name: name.trim(), trigger: trigger.replace(/^@$/, '') || name, transport, commandOrUrl: commandOrUrl.trim(), attachedAgents, allTools, values: read });
+    setProblem(wrong);
+    if (wrong) return;
     setName('');
     setTrigger('@');
     setCommandOrUrl('');
+    setValues('');
+    setAllTools(false);
+    setShowForm(false);
   };
 
   const filteredMcps = mcps.filter((m) => (filter === 'all' ? true : m.source === filter));
@@ -50,7 +144,7 @@ export const McpServersView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[20px] font-semibold tracking-tight">MCP Servers</h1>
           <div className="flex items-center gap-1.5">
-            {(['all', 'agy', 'claude', 'codex', 'orchestrator'] as const).map((pill) => (
+            {(['all', 'agy', 'claude', 'gemini', 'orchestrator'] as const).map((pill) => (
               <button
                 key={pill}
                 onClick={() => setFilter(pill)}
@@ -84,6 +178,11 @@ export const McpServersView: React.FC = () => {
         </div>
       </div>
 
+      <p className="text-[12px] text-[var(--color-text-muted)]">
+        Write a server's @name in a message and the AI can use its tools for the rest of that chat. Antigravity only uses servers from its own settings,
+        and AIs that work with an API key cannot use any.
+      </p>
+
       {/* Register MCP Server Form Card */}
       {showForm && (
         <form
@@ -99,7 +198,7 @@ export const McpServersView: React.FC = () => {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Local Postgres Analytics"
+                placeholder="Workspace files"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
               />
             </div>
@@ -112,7 +211,7 @@ export const McpServersView: React.FC = () => {
                 type="text"
                 value={trigger}
                 onChange={(e) => setTrigger(e.target.value)}
-                placeholder="@postgres"
+                placeholder="@files"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[#A36AFF] focus:border-[#8755F5] focus:outline-none"
               />
             </div>
@@ -140,21 +239,43 @@ export const McpServersView: React.FC = () => {
 
           <div>
             <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
-              Command or SSE URL
+              {transport === 'http' ? 'Address' : 'Command (one program, no shell)'}
             </label>
             <input
               type="text"
               value={commandOrUrl}
               onChange={(e) => setCommandOrUrl(e.target.value)}
-              placeholder="npx -y @modelcontextprotocol/server-postgres postgresql://localhost:5432/orchestrator"
+              placeholder={transport === 'http' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-filesystem .'}
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
             />
           </div>
 
+          <div>
+            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1" htmlFor="mcp-values">
+              {transport === 'http' ? 'Headers it needs' : 'Variables it needs'}, one on each line. They are kept with your API keys and not shown again.
+            </label>
+            <textarea
+              id="mcp-values"
+              rows={2}
+              value={values}
+              onChange={(e) => setValues(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={transport === 'http' ? 'Authorization: Bearer ...' : 'API_TOKEN=...'}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-[12px] text-[var(--color-text-muted)] cursor-pointer">
+            <input type="checkbox" checked={allTools} onChange={(e) => setAllTools(e.target.checked)} />
+            Always allow all its tools. Without this, only tools marked as reading are used while "AI tools may change files" is off.
+          </label>
+          {problem && <div role="alert" className="text-[12px] text-[#F05868]">{problem}</div>}
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] text-[var(--color-text-muted)]">Attached Agents:</span>
-              {AGENT_OPTIONS.map((agentId) => {
+              <span className="text-[12px] text-[var(--color-text-muted)]">For:</span>
+              {SERVER_TOOLS.map((agentId) => {
                 const selected = attachedAgents.includes(agentId);
                 return (
                   <button
@@ -185,7 +306,7 @@ export const McpServersView: React.FC = () => {
                 type="submit"
                 className="px-4 py-1.5 rounded-lg bg-[#8755F5] hover:bg-[#A36AFF] text-white text-[12px] font-medium cursor-pointer"
               >
-                Save Server
+                Save and check
               </button>
             </div>
           </div>
@@ -195,90 +316,17 @@ export const McpServersView: React.FC = () => {
       {/* Orchestrator MCP Servers List */}
       <div className="space-y-2.5">
         <h3 className="text-[14px] font-semibold">
-          Orchestrator MCP Servers ({orchestratorMcps.length})
+          Your MCP Servers ({orchestratorMcps.length})
         </h3>
-        <div className="space-y-3">
-          {orchestratorMcps.map((mcp) => (
-            <div
-              key={mcp.id}
-              className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] border border-[#8755F5]/40 font-mono text-[12px]">
-                    {mcp.trigger}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] font-mono text-[11px] text-[var(--color-text-muted)]">
-                    {mcp.transport}
-                  </span>
-                  <span className="text-[14px] font-semibold">{mcp.name}</span>
-                </div>
-                <div className="font-mono text-[11px] text-[var(--color-text-muted)] truncate">
-                  {mcp.commandOrUrl}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                {mcp.attachedAgents.map((ag) => (
-                  <span
-                    key={ag}
-                    className="px-2 py-0.5 rounded bg-[var(--color-elevated)] font-mono text-[11px] text-[var(--color-text-muted)]"
-                  >
-                    {ag}
-                  </span>
-                ))}
-                <button
-                  onClick={() => toggleMcp(mcp.id)}
-                  aria-label={`Toggle ${mcp.trigger}`}
-                  className={`w-5 h-5 rounded flex items-center justify-center cursor-pointer ${
-                    mcp.enabled
-                      ? 'bg-[#8755F5] text-white'
-                      : 'bg-[var(--color-input)] border border-[var(--color-border-hairline)]'
-                  }`}
-                >
-                  {mcp.enabled && <Check className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  onClick={() => removeMcp(mcp.id)}
-                  className="text-[11px] text-[var(--color-text-muted)] hover:text-[#F05868] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  Remove
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <div className="space-y-3">{orchestratorMcps.map((m) => <ServerRow key={m.id} mcp={m} />)}</div>
       </div>
 
       {/* Discovered CLI MCP Servers Grid */}
       <div className="space-y-2.5">
         <h3 className="text-[14px] font-semibold">
-          Discovered CLI MCP Servers ({discoveredMcps.length})
+          Found in Your AI Tools ({discoveredMcps.length})
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {discoveredMcps.map((mcp) => (
-            <div
-              key={mcp.id}
-              className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex items-center justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#231B42] text-[#A36AFF] font-mono text-[12px]">
-                    {mcp.trigger}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] font-mono text-[11px]">
-                    {mcp.source}
-                  </span>
-                </div>
-                <div className="font-mono text-[11px] text-[var(--color-text-muted)] mt-1.5">
-                  {mcp.configPath}
-                </div>
-              </div>
-              <span className="text-[12px] text-[var(--color-text-muted)]">Listed, not checked</span>
-            </div>
-          ))}
-        </div>
+        <div className="space-y-3">{discoveredMcps.map((m) => <ServerRow key={m.id} mcp={m} />)}</div>
       </div>
     </div>
   );

@@ -27,7 +27,7 @@ export function planTask(input: RouteInput, prompt: string, mode: string, target
     // One per company: two tools with the same models behind them agree with each other too easily.
     const used = new Set<string>();
     const team = rankAgents(input).filter((p) => !used.has(providerOf(p.agent.id)) && used.add(providerOf(p.agent.id))).slice(0, 3);
-    if (team.length < 2) return { problem: 'Parallel Consensus needs at least two ready AIs from different providers.' };
+    if (team.length < 2) return { problem: `Parallel Consensus needs at least two ready AIs from different providers${input.needs ? ` that can use ${input.needs.what}` : ''}.` };
     return {
       steps: [
         ...team.map((p, i) => step(i + 1, 'opinion', 'Own answer', p)),
@@ -38,9 +38,10 @@ export function planTask(input: RouteInput, prompt: string, mode: string, target
 
   const first = pickAgent(input, target);
   if ('problem' in first) return first;
+  // Whoever checks only reads the result, so it does not need the servers.
   const work = step(1, 'work', tier.agentRole, first);
   if (mode === 'Single Best Agent') return { steps: [work] };
-  const other = isAuto(target) ? rankAgents(input).find((p) => providerOf(p.agent.id) !== providerOf(first.agent.id)) : undefined;
+  const other = isAuto(target) ? rankAgents({ ...input, needs: undefined }).find((p) => providerOf(p.agent.id) !== providerOf(first.agent.id)) : undefined;
   return {
     steps: [work, step(2, 'check', 'Check the result', other ?? first, other ? 'A different AI looks at it' : isAuto(target) ? 'No second AI is ready, so the same one checks' : 'You chose this AI')],
   };
@@ -48,12 +49,13 @@ export function planTask(input: RouteInput, prompt: string, mode: string, target
 
 const quote = (o: StepOutput) => `--- Answer from ${o.agentId} ---\n${o.output}\n--- end ---`;
 
-export function promptFor(kind: RouteStepPlan['kind'], prompt: string, before: StepOutput[]): string {
+export function promptFor(kind: RouteStepPlan['kind'], prompt: string, before: StepOutput[], after = ''): string {
+  const results = [...before.map(quote), after].filter(Boolean).join('\n\n');
   if (kind === 'check') {
-    return `Another assistant was given this task:\n\n${prompt}\n\n${before.map(quote).join('\n\n')}\n\nCheck that result against the task. Read the files if there are any. Do not change anything. Start with one line that says whether it is right, then list what is wrong or missing.`;
+    return `Another assistant was given this task:\n\n${prompt}\n\n${results}\n\nCheck that result against the task. Read the files if there are any. Do not change anything. Start with one line that says whether it is right, then list what is wrong or missing.`;
   }
   if (kind === 'compare') {
-    return `Several assistants answered this independently:\n\n${prompt}\n\n${before.map(quote).join('\n\n')}\n\nCompare them. Say where they agree, where they differ and who is right, then give one final answer.`;
+    return `Several assistants answered this independently:\n\n${prompt}\n\n${results}\n\nCompare them. Say where they agree, where they differ and who is right, then give one final answer.`;
   }
   return prompt;
 }
@@ -61,6 +63,8 @@ export function promptFor(kind: RouteStepPlan['kind'], prompt: string, before: S
 export interface TaskDeps {
   /** One step, including a possible switch to another AI. `avoid` are the AIs that answer in parallel; whoever joins is added to it. */
   run: (step: RouteStepPlan, turns: Turn[], mayEdit: boolean, avoid: string[]) => Promise<FailoverResult>;
+  /** Commands that run once the work is done. What they printed goes to the AI that checks or compares. */
+  after?: () => Promise<string>;
   onStep: (output: StepOutput) => void;
   stopped: () => boolean;
   costText: (result: FailoverResult) => string;
@@ -83,11 +87,12 @@ export async function runTask(steps: RouteStepPlan[], prompt: string, mayEdit: b
     stepId: s.stepId, label: s.label, agentId: s.agentId, accountLabel: s.accountLabel, tags, status, cost: '', latencyMs: 0, output: '',
   });
 
+  let after = '';
   const one = async (s: RouteStepPlan, before: StepOutput[], avoid: string[]): Promise<StepOutput> => {
     put(blank(s, 'running'));
     const began = Date.now();
     // Only the step that does the work may change files. Several AIs writing at once would undo each other.
-    const res = await deps.run(s, [{ role: 'user', content: promptFor(s.kind, prompt, before) }], mayEdit && s.kind === 'work', avoid);
+    const res = await deps.run(s, [{ role: 'user', content: promptFor(s.kind, prompt, before, after) }], mayEdit && s.kind === 'work', avoid);
     return put({
       ...blank(s, res.ok ? 'done' : 'failed'),
       agentId: res.pick.agent.id,
@@ -115,6 +120,8 @@ export async function runTask(steps: RouteStepPlan[], prompt: string, mayEdit: b
     const good = answers.filter((a) => a.status === 'done');
     if (!good.length) return end('Failed', answers[0].error);
     if (new Set(good.map((a) => providerOf(a.agentId))).size < 2) return end('Partial', 'Only one provider answered, so there was nothing to compare.');
+    after = (await deps.after?.()) ?? '';
+    if (deps.stopped()) return end('Stopped');
     const compared = await one(steps.find((s) => s.kind === 'compare')!, good, []);
     if (deps.stopped()) return end('Stopped');
     return compared.status === 'done' ? end('Completed') : end('Partial', `The answers were not compared: ${compared.error}`);
@@ -126,6 +133,8 @@ export async function runTask(steps: RouteStepPlan[], prompt: string, mayEdit: b
     if (deps.stopped()) return end('Stopped');
     if (out.status === 'failed') return s.kind === 'check' ? end('Partial', `The result was not checked: ${out.error}`) : end('Failed', out.error);
     done.push(out);
+    if (s.kind === 'work') after = (await deps.after?.()) ?? '';
+    if (deps.stopped()) return end('Stopped');
   }
   return end('Completed');
 }

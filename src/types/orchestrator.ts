@@ -79,9 +79,11 @@ export interface MCPServer {
   description: string;
   attachedAgents: string[];
   enabled: boolean;
-  source: 'orchestrator' | 'agy' | 'claude' | 'codex';
-  configPath?: string;
-  status: 'Connected' | 'Disconnected';
+  source: 'orchestrator' | 'agy' | 'claude' | 'codex' | 'gemini';
+  /** Variables (stdio) or headers (http) it needs. The values are in the key store and never here. */
+  secretNames?: string[];
+  /** Also tools that are not marked as only reading, and also when AI tools may not change files */
+  allTools?: boolean;
 }
 
 export interface PluginHook {
@@ -91,10 +93,9 @@ export interface PluginHook {
   hookType: 'Pre-Prompt Command' | 'Post-Response Command' | 'System Addon';
   command: string;
   description: string;
-  targetAgents: string[];
   enabled: boolean;
+  /** Only plugins made here can be started here. The others run inside their own tool. */
   source: 'orchestrator' | 'agy' | 'claude';
-  filePath?: string;
 }
 
 export type StepKind = 'work' | 'check' | 'opinion' | 'compare';
@@ -184,6 +185,10 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  /** Sent to the AI together with a user's message: output of commands, plugin texts, servers */
+  sentAlong?: string;
+  /** Commands that ran after this answer. The next message takes their output along. */
+  commandsAfter?: { trigger: string; command: string; code?: number; output: string; error?: string }[];
   /** In ms, 0 when an older version did not save it */
   at: number;
   /** Which AI answered */

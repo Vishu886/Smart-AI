@@ -53,13 +53,13 @@ function useAutoSave(state: SavedState, showToast: (msg: string) => void) {
 function useEverything({ state: initial, problem }: LoadedState) {
   const { toast, showToast } = useToast();
   const { settings, update, setMode, ...ui } = useSettings(initial.settings, showToast);
-  const { addFound, ...extensions } = useExtensions(initial, showToast);
+  const { addFound, ...extensions } = useExtensions(initial, settings, showToast);
   const { rawAgents, markLimited, learnFrom, refreshUsage, ...fleet } = useAccounts(initial, settings, update, showToast, addFound);
   const { agents, accounts } = fleet;
   const runner = useRunner(initial.runs, { agents, accounts, settings, markLimited, learnFrom, refreshUsage });
   const { mcps, plugins } = extensions;
   const tasks = useTasks(initial.tasks, { runner, settings, mcps, plugins, showToast });
-  const chat = useChat(initial, { runner, settings, showToast });
+  const chat = useChat(initial, { runner, settings, mcps, plugins, showToast });
   const isBusy = Boolean(tasks.runningId || chat.live);
 
   const [notice, setNotice] = useState(problem);

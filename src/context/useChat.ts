@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { ChatMessage, ChatThread } from '../types/orchestrator';
+import type { ChatMessage, ChatThread, MCPServer, PluginHook } from '../types/orchestrator';
 import { LiveRun, applyEvent, finishSteps, startLive } from '../core/activity';
 import { historyFor, sessionFor } from '../core/conversation';
+import { outcome, sentAlong, whatIsUsed } from '../core/extensions';
 import type { FailoverResult } from '../core/failover';
 import { isAuto, pickAgent, rankAgents } from '../core/routing';
 import type { SavedState, Settings } from '../core/savedState';
@@ -17,12 +18,15 @@ const NEXT_STEP: Record<FailReason, string> = {
   missing: 'Install the tool, then press **Sync Real CLIs** in **Agents & Accounts**.',
   folder: 'Choose the project folder again.',
   trust: 'Send it again and allow the folder when asked. With `npm run dev`, set `SMART_AI_TRUST_GEMINI=1` for folders you trust.',
+  mcp: 'Nothing was sent. **Check** the server in **MCPs**.',
+  approval: 'Nothing was sent.',
+  refused: 'Nothing was sent.',
   other: '',
 };
 
 export function useChat(
   initial: Pick<SavedState, 'chats' | 'activeChatId' | 'pinned'>,
-  { runner, settings, showToast }: { runner: Runner; settings: Settings; showToast: (msg: string) => void }
+  { runner, settings, mcps, plugins, showToast }: { runner: Runner; settings: Settings; mcps: MCPServer[]; plugins: PluginHook[]; showToast: (msg: string) => void }
 ) {
   const [chatThreads, setThreads] = useState(initial.chats);
   const [activeChatId, setActiveChatId] = useState(initial.activeChatId);
@@ -43,10 +47,20 @@ export function useChat(
     const folderPath = settings.folder;
     const demo = settings.mode === 'DEMO';
 
-    const input = runner.routeInput();
+    const used = whatIsUsed(content, { mcps, plugins }, base.messages.filter((m) => m.role === 'user' && !m.demo).map((m) => m.content));
+    if ('problem' in used) {
+      showToast(used.problem);
+      return false;
+    }
+    if ((used.before.length || used.after.length) && !folderPath) {
+      showToast('Choose a project folder first. The command of a plugin runs there.');
+      return false;
+    }
+
+    const input = runner.routeInput(used.servers);
     // In Auto the AI that knows this chat goes on with it, unless the policy is to take turns.
-    const before = [...base.messages].reverse().find((m) => m.agentId)?.agentId;
-    const known = isAuto(routeMode) && settings.policy !== 'Round-Robin Quota Balance' ? rankAgents(input).find((p) => p.agent.id === before) : undefined;
+    const lastAgent = [...base.messages].reverse().find((m) => m.agentId)?.agentId;
+    const known = isAuto(routeMode) && settings.policy !== 'Round-Robin Quota Balance' ? rankAgents(input).find((p) => p.agent.id === lastAgent) : undefined;
     const first = known ?? pickAgent(input, routeMode);
     if ('problem' in first) {
       showToast(first.problem);
@@ -65,8 +79,17 @@ export function useChat(
     const show = () => setLive({ ...state, threadId: thread.id });
     show();
     const began = Date.now();
+    const onEvent = (evt: Parameters<typeof applyEvent>[1]) => {
+      state = applyEvent(state, evt);
+      show();
+    };
+    const before = await runner.commands(thread.id, used.before, folderPath, onEvent);
+    const last = base.messages[base.messages.length - 1];
+    user.sentAlong = sentAlong(used, before.done, last?.commandsAfter);
+    store({ ...thread });
     const turns = demo ? [{ role: 'user' as const, content }] : historyFor(thread.messages);
-    const result = await runner
+    const notSent = (error: string): FailoverResult => ({ ok: false, reason: runner.isStopped(thread.id) ? 'stopped' : 'refused', error, pick: first, from: [] });
+    const result = before.problem ? notSent(before.problem) : await runner
       .execute({
         group: thread.id,
         first,
@@ -74,10 +97,8 @@ export function useChat(
         mayEdit: settings.mayEdit,
         folderPath,
         sessionId: demo ? undefined : sessionFor(base, first.agent.id, first.account?.id ?? '', folderPath),
-        onEvent: (evt) => {
-          state = applyEvent(state, evt);
-          show();
-        },
+        servers: used.servers,
+        onEvent,
         onSwitch: (from, to) => {
           const steps = [
             ...finishSteps(state.activitySteps, false),
@@ -88,6 +109,7 @@ export function useChat(
         },
       })
       .catch((err: Error): FailoverResult => ({ ok: false, reason: 'other', error: err.message, output: state.streamingText, pick: first, from: [] }));
+    const after = result.ok ? await runner.commands(thread.id, used.after, folderPath, onEvent) : { done: [] };
     runner.end(thread.id);
 
     const agentId = result.pick.agent.id;
@@ -103,6 +125,7 @@ export function useChat(
       agentId,
       failed: result.ok ? undefined : true,
       partial: result.ok ? undefined : partial,
+      commandsAfter: after.done.length ? after.done : undefined,
       activitySteps: finishSteps(state.activitySteps, result.ok),
       orchestration: {
         summary: result.ok ? `Answered by ${agentId}` : stopped ? `Stopped ${agentId}` : `${agentId} did not finish`,
@@ -113,6 +136,8 @@ export function useChat(
         cost: demo ? 'demo' : costText(result, result.pick.paid, agentId),
         note: [
           result.from.length ? `Limit reached: ${result.from.join(', ')} → ${agentId}` : result.pick.reason,
+          used.servers.length ? `Servers: ${used.servers.map((s) => s.trigger).join(', ')}` : '',
+          after.done.map((r) => `${r.trigger} ${outcome(r)}`).join(', '),
           folderPath && `Folder: ${folderPath} (${settings.mayEdit ? 'may change files' : 'reads only'})`,
         ].filter(Boolean).join(' • '),
       },

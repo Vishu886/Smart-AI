@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 const { createBridge, LOGIN_PAGES } = require('./localBridge.cjs');
 const { createFolderStore } = require('./folders.cjs');
 const { createKeyStore, electronCrypto, withoutKeys, cleanOldStateFile } = require('./keys.cjs');
+const { createApprovals } = require('./approvals.cjs');
 const { readJson, writeJson } = require('./files.cjs');
 const { createStateStore } = require('./stateFile.cjs');
 const validate = require('./validate.cjs');
@@ -66,6 +67,22 @@ function start() {
   const bridge = createBridge({
     folders,
     keys,
+    // The question comes from here and not from the page, so nothing shown in the page can answer it.
+    approvals: createApprovals({
+      file: path.join(data, 'allowed.json'),
+      async ask({ title, text, detail }) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'warning',
+          buttons: ['Not now', 'Allow once', 'Always allow'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Smart AI',
+          message: title,
+          detail: `${text}\n\n${detail}`,
+        });
+        return [false, 'once', 'always'][response];
+      },
+    }),
     async askGeminiTrust(folder) {
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
@@ -119,6 +136,9 @@ function start() {
     })
   );
   on('stop-run', async (input) => bridge.stopRun(input));
+  on('check-server', (input) => bridge.checkServer(input));
+  on('run-command', (input) => bridge.runCommand(input));
+  on('can-run', async (input) => bridge.canRun(input));
   on('save-handover', async (input) => bridge.saveHandoverFile(input));
 
   // The page needs none of the browser's extra powers except writing to the clipboard.

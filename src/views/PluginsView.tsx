@@ -1,14 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Download, Plus, RefreshCw, Search, Store, Trash2 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { PluginHook } from '../types/orchestrator';
+import { canRun } from '../utils/realBridge';
 import {
   MARKETPLACE_CATEGORIES,
   MARKETPLACE_PLUGINS,
   MarketplacePluginItem,
 } from '../data/marketplacePlugins';
 
-const TARGET_AGENT_OPTIONS = ['agy-cli', 'claude-cli', 'gemini-cli', 'chatgpt-cli'];
+const TYPE_TEXT: Record<PluginHook['hookType'], string> = {
+  'Pre-Prompt Command': 'Runs first, and the AI gets its output',
+  'Post-Response Command': 'Runs after the answer, and its output goes along with your next message',
+  'System Addon': 'Text that is added to your message',
+};
 
 export const PluginsView: React.FC = () => {
   const { plugins, addPlugin, togglePlugin, removePlugin, syncLocalEnvironment, showToast } = useOrchestrator();
@@ -16,17 +21,27 @@ export const PluginsView: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [mktSearch, setMktSearch] = useState('');
   const [mktCategory, setMktCategory] = useState<string>('All');
-  const [name, setName] = useState('Pre-Prompt Rust Clippy Lint');
-  const [trigger, setTrigger] = useState('/pre-prompt-lint');
+  const [name, setName] = useState('');
+  const [trigger, setTrigger] = useState('/');
   const [hookType, setHookType] = useState<PluginHook['hookType']>('Pre-Prompt Command');
-  const [command, setCommand] = useState('cargo clippy --message-format=short -- -D warnings');
-  const [targetAgents, setTargetAgents] = useState<string[]>(['agy-cli', 'claude-cli']);
+  const [command, setCommand] = useState('');
+  const [problem, setProblem] = useState<string | undefined>();
+  /** Ready-made plugins whose program is not on this computer. null while nobody can tell. */
+  const [missing, setMissing] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    const items = MARKETPLACE_PLUGINS.filter((m) => m.hookType !== 'System Addon');
+    let gone = false;
+    canRun(items.map((m) => m.command)).then((can) => !gone && setMissing(can && new Set(items.filter((_, i) => !can[i]).map((m) => m.id))));
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   const filteredMarketplace = useMemo(() => {
     const q = mktSearch.trim().toLowerCase();
     return MARKETPLACE_PLUGINS.filter((item) => {
       const catMatch = mktCategory === 'All' || item.category === mktCategory;
-      if (!catMatch) return false;
+      if (!catMatch || missing?.has(item.id)) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -34,45 +49,23 @@ export const PluginsView: React.FC = () => {
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [mktSearch, mktCategory]);
+  }, [mktSearch, mktCategory, missing]);
 
   const handleInstallFromMarketplace = (item: MarketplacePluginItem) => {
-    const already = plugins.some((p) => p.trigger.toLowerCase() === item.trigger.toLowerCase());
-    if (already) {
-      showToast(`${item.trigger} is already installed`);
-      return;
-    }
-    addPlugin({
-      name: item.name,
-      trigger: item.trigger,
-      hookType: item.hookType,
-      command: item.command,
-      targetAgents: item.targetAgents,
-      enabled: true,
-    });
-    showToast(`Installed ${item.name} (${item.trigger})`);
-  };
-
-  const toggleTargetAgent = (agentId: string) => {
-    setTargetAgents((prev) =>
-      prev.includes(agentId) ? prev.filter((id) => id !== agentId) : [...prev, agentId]
-    );
+    const wrong = addPlugin({ name: item.name, trigger: item.trigger, hookType: item.hookType, command: item.command, description: item.description });
+    if (wrong) showToast(wrong);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !trigger.trim() || !command.trim()) return;
-    addPlugin({
-      name: name.trim(),
-      trigger: trigger.trim(),
-      hookType,
-      command: command.trim(),
-      targetAgents: targetAgents.length ? targetAgents : ['agy-cli'],
-      enabled: true,
-    });
+    if (!name.trim() || !command.trim()) return setProblem('Give it a name and a command or text');
+    const wrong = addPlugin({ name: name.trim(), trigger: trigger.replace(/^\/$/, '') || name, hookType, command: command.trim() });
+    setProblem(wrong);
+    if (wrong) return;
     setName('');
     setTrigger('/');
     setCommand('');
+    setShowForm(false);
   };
 
   const orchestratorPlugins = plugins.filter((p) => p.source === 'orchestrator');
@@ -85,7 +78,7 @@ export const PluginsView: React.FC = () => {
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight">Plugins</h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
-            Manage /slash-command workflows, pre-prompt hooks, and auto-discovered CLI plugins.
+            Write a plugin's /name in a message to use it. A command runs in the project folder, and you are asked before it runs for the first time.
           </p>
         </div>
 
@@ -122,7 +115,7 @@ export const PluginsView: React.FC = () => {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Pre-Prompt Rust Clippy Lint"
+                placeholder="Run the tests"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[#8755F5] focus:outline-none"
               />
             </div>
@@ -135,7 +128,7 @@ export const PluginsView: React.FC = () => {
                 type="text"
                 value={trigger}
                 onChange={(e) => setTrigger(e.target.value)}
-                placeholder="/pre-prompt-lint"
+                placeholder="/tests"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[#A36AFF] focus:border-[#8755F5] focus:outline-none"
               />
             </div>
@@ -157,38 +150,19 @@ export const PluginsView: React.FC = () => {
 
           <div>
             <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
-              Command / Hook Script
+              {hookType === 'System Addon' ? 'Text for the AI' : 'Command (one program, no shell)'}. {TYPE_TEXT[hookType]}.
             </label>
             <input
               type="text"
               value={command}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder="cargo clippy --message-format=short -- -D warnings"
+              placeholder={hookType === 'System Addon' ? 'Explain every change in one sentence.' : 'npm test'}
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[#8755F5] focus:outline-none"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] text-[var(--color-text-muted)]">Target Agents:</span>
-              {TARGET_AGENT_OPTIONS.map((agentId) => {
-                const selected = targetAgents.includes(agentId);
-                return (
-                  <button
-                    key={agentId}
-                    type="button"
-                    onClick={() => toggleTargetAgent(agentId)}
-                    className={`px-2.5 py-1 rounded-full font-mono text-[11px] border transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-[#231B42] text-[#A36AFF] border-[#8755F5]'
-                        : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
-                    }`}
-                  >
-                    {agentId}
-                  </button>
-                );
-              })}
-            </div>
+            <div role="alert" className="text-[12px] text-[#F05868]">{problem}</div>
 
             <div className="flex items-center gap-2">
               <button
@@ -211,7 +185,7 @@ export const PluginsView: React.FC = () => {
 
       {/* Orchestrator Plugins Grid */}
       <div className="space-y-2.5">
-        <h3 className="text-[14px] font-semibold">Orchestrator Plugins ({orchestratorPlugins.length})</h3>
+        <h3 className="text-[14px] font-semibold">Your Plugins ({orchestratorPlugins.length})</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {orchestratorPlugins.map((plug) => (
             <div
@@ -242,20 +216,12 @@ export const PluginsView: React.FC = () => {
                   </button>
                 </div>
 
-                <p className="text-[12px] text-[var(--color-text-muted)] mt-2.5">{plug.description}</p>
+                <p className="text-[12px] text-[var(--color-text-muted)] mt-2.5">{plug.description || TYPE_TEXT[plug.hookType]}</p>
+                <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] font-mono text-[11px] text-[var(--color-text-muted)] break-words">{plug.command}</div>
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border-subtle)]">
-                <div className="flex flex-wrap gap-1.5">
-                  {plug.targetAgents.map((a) => (
-                    <span
-                      key={a}
-                      className="px-2 py-0.5 rounded bg-[var(--color-elevated)] font-mono text-[11px] text-[var(--color-text-muted)]"
-                    >
-                      {a}
-                    </span>
-                  ))}
-                </div>
+                <span className="text-[12px] font-medium truncate">{plug.name}</span>
                 <button
                   onClick={() => removePlugin(plug.id)}
                   className="text-[11px] text-[var(--color-text-muted)] hover:text-[#F05868] inline-flex items-center gap-1 cursor-pointer"
@@ -272,7 +238,7 @@ export const PluginsView: React.FC = () => {
       {/* Discovered Local CLI Plugins */}
       <div className="space-y-2.5">
         <h3 className="text-[14px] font-semibold">
-          Discovered Local CLI Plugins ({discoveredPlugins.length})
+          Plugins of Your AI Tools ({discoveredPlugins.length})
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {discoveredPlugins.map((plug) => (
@@ -291,25 +257,10 @@ export const PluginsView: React.FC = () => {
                   <span className="text-[12px] font-medium truncate">{plug.name}</span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => togglePlugin(plug.id)}
-                  aria-label={`Toggle ${plug.trigger}`}
-                  className={`w-5 h-5 rounded flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                    plug.enabled
-                      ? 'bg-[#8755F5] text-white'
-                      : 'bg-[var(--color-input)] border border-[var(--color-border-hairline)]'
-                  }`}
-                >
-                  {plug.enabled && <Check className="w-3.5 h-3.5" />}
-                </button>
               </div>
 
               <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
                 <span className="truncate">{plug.description}</span>
-                <span className="px-2 py-0.5 rounded bg-[var(--color-elevated)] font-mono shrink-0">
-                  {plug.targetAgents[0]}
-                </span>
               </div>
             </div>
           ))}
@@ -322,10 +273,10 @@ export const PluginsView: React.FC = () => {
           <div className="flex items-center gap-2">
             <Store className="w-4 h-4 text-[#A36AFF]" />
             <h3 className="text-[14px] font-semibold">
-              Plugin Marketplace ({filteredMarketplace.length})
+              Ready-Made Plugins ({filteredMarketplace.length})
             </h3>
             <span className="text-[11px] text-[var(--color-text-muted)]">
-              • Community & official /slash-command workflows
+              {missing?.size ? `• ${missing.size} more need a program that is not on this computer` : '• Commands and texts to start from'}
             </span>
           </div>
 
@@ -362,7 +313,7 @@ export const PluginsView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredMarketplace.map((item) => {
             const installed = plugins.some(
-              (p) => p.trigger.toLowerCase() === item.trigger.toLowerCase()
+              (p) => p.source === 'orchestrator' && p.trigger === item.trigger
             );
             return (
               <div
@@ -382,8 +333,6 @@ export const PluginsView: React.FC = () => {
                         <span>{item.hookType}</span>
                         <span>•</span>
                         <span>{item.category}</span>
-                        <span>•</span>
-                        <span className="font-mono text-[10px] opacity-80">{item.sourceRepo}</span>
                       </div>
                     </div>
 
@@ -400,12 +349,12 @@ export const PluginsView: React.FC = () => {
                       {installed ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
-                          Installed
+                          Added
                         </>
                       ) : (
                         <>
                           <Download className="w-3.5 h-3.5" />
-                          Install
+                          Add
                         </>
                       )}
                     </button>
@@ -414,7 +363,7 @@ export const PluginsView: React.FC = () => {
                   <p className="text-[12px] text-[var(--color-text-muted)]">{item.description}</p>
                 </div>
 
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] font-mono text-[11px] text-[var(--color-text-muted)] truncate">
+                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] font-mono text-[11px] text-[var(--color-text-muted)] break-words">
                   {item.command}
                 </div>
               </div>

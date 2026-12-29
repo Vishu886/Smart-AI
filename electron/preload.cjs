@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('smartAi', {
   triggerCliLogin: call('trigger-cli-login'),
   runAgentStream: call('run-agent-stream'),
   stopRun: call('stop-run'),
+  checkServer: call('check-server'),
+  runCommand: call('run-command'),
+  canRun: call('can-run'),
   onAgentStream: (cb) => {
     const handler = (_event, evt) => cb(evt);
     ipcRenderer.on('agent-stream-event', handler);
