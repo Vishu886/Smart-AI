@@ -183,7 +183,8 @@ export const RichMarkdownBody: React.FC<{ content: string; onToast?: (msg: strin
   content,
   onToast,
 }) => {
-  const fenceRegex = /```([a-zA-Z0-9_#+-]*)(?:\r?\n|\s+)([\s\S]*?)```/g;
+  // A fence can be longer than three marks, and only one of the same length closes it
+  const fenceRegex = /(?<!`)(`{3,})([a-zA-Z0-9_#+-]*)(?:\r?\n|\s+)([\s\S]*?)(?<!`)\1(?!`)/g;
   const blocks: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -194,8 +195,8 @@ export const RichMarkdownBody: React.FC<{ content: string; onToast?: (msg: strin
       const prose = content.slice(lastIndex, match.index);
       blocks.push(<div key={`prose-${idx}`}>{renderProseSegment(prose, `seg-${idx}`)}</div>);
     }
-    const lang = match[1] || 'text';
-    const code = match[2].replace(/\n$/, '');
+    const lang = match[2] || 'text';
+    const code = match[3].replace(/\n$/, '');
     blocks.push(
       <CodeBlockPanel key={`code-${idx}`} initialCode={code} language={lang} onCopyToast={onToast} />
     );
