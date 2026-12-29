@@ -1,7 +1,7 @@
 /** Web APIs. Only the main process calls these, so a key never has to be in the page. */
 const { reasonFor } = require('./adapters.cjs');
 
-const DEFAULT_MODEL = { openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash', anthropic: 'claude-haiku-5-5', ollama: 'llama3.2' };
+const DEFAULT_MODEL = { openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash', anthropic: 'claude-haiku-5-5' };
 
 /** Which web API an agent uses once it has a key. A key saved for one is never sent to another. */
 const PROVIDER_OF = {
@@ -53,38 +53,112 @@ async function listModels({ provider, key, endpointUrl, fetch, signal }) {
   return provider === 'ollama' ? (data.models || []).map((m) => m.name) : (data.data || []).map((m) => m.id);
 }
 
-async function ask({ provider, key, endpointUrl, model, system, messages, fetch, signal }) {
-  const use = model || DEFAULT_MODEL[provider];
-  const post = async (url, body) =>
-    readJson(
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headersFor(provider, key) },
-        body: JSON.stringify(body),
-        signal,
-      }),
-      provider
-    );
-  const withSystem = system ? [{ role: 'system', content: system }, ...messages] : messages;
-  if (provider === 'openai') {
-    const d = await post('https://api.openai.com/v1/chat/completions', { model: use, messages: withSystem });
-    return { output: d.choices?.[0]?.message?.content || '', modelUsed: d.model || use, tokensIn: d.usage?.prompt_tokens, tokensOut: d.usage?.completion_tokens };
+/** The answer arrives in pieces: "data: {...}" lines from the web APIs, one JSON object per line from Ollama. */
+async function* pieces(res) {
+  const decoder = new TextDecoder();
+  let rest = '';
+  const read = (line) => {
+    const json = line.replace(/^data:/, '').trim();
+    return json.startsWith('{') ? JSON.parse(json) : null; // skips "event:", ":" and "[DONE]" lines
+  };
+  for await (const chunk of res.body) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split(/\r?\n/);
+    rest = lines.pop();
+    for (const line of lines) {
+      const data = read(line);
+      if (data) yield data;
+    }
   }
-  if (provider === 'anthropic') {
-    const d = await post('https://api.anthropic.com/v1/messages', { model: use, max_tokens: 8192, ...(system ? { system } : {}), messages });
-    const text = (d.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-    return { output: text, modelUsed: d.model || use, tokensIn: d.usage?.input_tokens, tokensOut: d.usage?.output_tokens };
+  const data = read(rest);
+  if (data) yield data;
+}
+
+/**
+ * How to ask each API, and how to read one piece of its answer: { text, end, ... }. `end` is the reason it stopped;
+ * an answer without one was cut off on the way.
+ */
+const chat = {
+  openai: {
+    request: ({ model, system, messages }) => ({
+      url: 'https://api.openai.com/v1/chat/completions',
+      body: { model, messages: withSystem(system, messages), stream: true, stream_options: { include_usage: true } },
+    }),
+    read: (d) => ({ text: d.choices?.[0]?.delta?.content, end: d.choices?.[0]?.finish_reason, model: d.model, tokensIn: d.usage?.prompt_tokens, tokensOut: d.usage?.completion_tokens }),
+  },
+  anthropic: {
+    request: ({ model, system, messages }) => ({
+      url: 'https://api.anthropic.com/v1/messages',
+      body: { model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages },
+    }),
+    read: (d) => ({
+      text: d.type === 'content_block_delta' && d.delta?.type === 'text_delta' ? d.delta.text : undefined,
+      end: d.type === 'message_delta' ? d.delta?.stop_reason : undefined,
+      model: d.message?.model,
+      tokensIn: d.message?.usage?.input_tokens,
+      tokensOut: d.type === 'message_delta' ? d.usage?.output_tokens : undefined,
+    }),
+  },
+  gemini: {
+    request: ({ model, system, messages }) => ({
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
+      body: {
+        ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+        contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      },
+    }),
+    read: (d) => ({
+      text: (d.candidates?.[0]?.content?.parts || []).map((p) => (p.thought ? '' : p.text || '')).join(''),
+      end: d.candidates?.[0]?.finishReason || d.promptFeedback?.blockReason,
+      tokensIn: d.usageMetadata?.promptTokenCount,
+      tokensOut: d.usageMetadata?.candidatesTokenCount,
+    }),
+  },
+  ollama: {
+    request: ({ model, system, messages, endpointUrl }) => ({
+      url: `${ollamaUrl(endpointUrl)}/api/chat`,
+      body: { model, stream: true, messages: withSystem(system, messages) },
+    }),
+    read: (d) => ({ text: d.message?.content, end: d.done ? d.done_reason || 'stop' : undefined, model: d.model, tokensIn: d.prompt_eval_count, tokensOut: d.eval_count }),
+  },
+};
+const withSystem = (system, messages) => (system ? [{ role: 'system', content: system }, ...messages] : messages);
+
+async function ask({ provider, key, endpointUrl, model, system, messages, fetch, signal, onText = () => {} }) {
+  let use = model || DEFAULT_MODEL[provider];
+  if (!use) {
+    // Ollama has no model of its own: take the first one installed.
+    [use] = await listModels({ provider, endpointUrl, fetch, signal });
+    if (!use) throw new Error('Ollama has no model yet. Install one with "ollama pull".');
   }
-  if (provider === 'gemini') {
-    const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(use)}:generateContent`, {
-      ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-      contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-    });
-    const text = (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-    return { output: text, modelUsed: use, tokensIn: d.usageMetadata?.promptTokenCount, tokensOut: d.usageMetadata?.candidatesTokenCount };
+  const { url, body } = chat[provider].request({ model: use, system, messages, endpointUrl });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headersFor(provider, key) },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) await readJson(res, provider);
+
+  const out = { output: '', modelUsed: use, tokensIn: undefined, tokensOut: undefined };
+  let end;
+  for await (const d of pieces(res)) {
+    if (d.error) {
+      const message = d.error.message || String(d.error);
+      throw Object.assign(new Error(message), { reason: reasonFor(`${d.error.type || ''} ${message}`) });
+    }
+    const p = chat[provider].read(d);
+    if (p.text) {
+      out.output += p.text;
+      onText(p.text);
+    }
+    end = p.end || end;
+    out.modelUsed = p.model || out.modelUsed;
+    out.tokensIn = p.tokensIn ?? out.tokensIn;
+    out.tokensOut = p.tokensOut ?? out.tokensOut;
   }
-  const d = await post(`${ollamaUrl(endpointUrl)}/api/chat`, { model: use, stream: false, messages: withSystem });
-  return { output: d.message?.content || '', modelUsed: d.model || use, tokensIn: d.prompt_eval_count, tokensOut: d.eval_count };
+  if (!end) throw new Error(`The answer from ${provider} was cut off`);
+  if (/^(?:length|max_tokens)$/i.test(end)) out.tooLong = true;
+  return out;
 }
 
 module.exports = { ask, listModels, ollamaUrl, PROVIDER_OF, DEFAULT_MODEL };

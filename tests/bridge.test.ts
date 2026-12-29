@@ -66,7 +66,7 @@ say({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 4 } });`
     );
     expect(await run('chatgpt-cli')).toMatchObject({ ok: true, output: 'Hello', sessionId: 'c-1', tokensIn: 3, tokensOut: 4 });
     expect(events.filter((e) => e.type === 'tool').map((e) => e.status)).toEqual(['running', 'error']);
-    expect(seen().args).toEqual(['exec', '--json', '--skip-git-repo-check', '-']);
+    expect(seen().args).toEqual(['exec', '--sandbox', 'read-only', '--json', '--skip-git-repo-check', '-']);
   });
 
   it('agy', async () => {
@@ -135,13 +135,26 @@ describe('when it does not work', () => {
 });
 
 describe('web APIs', () => {
-  const answer = (status: number, body: object) => ({ ok: status < 400, status, json: async () => body });
+  const answer = (status: number, body: object) => new Response(JSON.stringify(body), { status });
+  /** The lines arrive in the smallest pieces, so that even a letter is split, as they do over a real network. */
+  const stream = (lines: string) =>
+    new Response(new ReadableStream({
+      start(c) {
+        const bytes = new TextEncoder().encode(lines);
+        for (const b of bytes) c.enqueue(Uint8Array.of(b));
+        c.close();
+      },
+    }));
+  const sse = (...parts: object[]) => stream(parts.map((p) => `event: x\ndata: ${JSON.stringify(p)}\n\n`).join('') + 'data: [DONE]\n\n');
 
   it('uses the key of the chosen account, and only for its own provider', async () => {
     keys.set({ id: 'k1', provider: 'openai', value: 'sk-1' });
     await vi.waitFor(async () => expect(await keys.get('k1')).toBeTruthy());
-    fetchFake.mockResolvedValue(answer(200, { model: 'm', choices: [{ message: { content: 'Hello' } }], usage: { prompt_tokens: 1, completion_tokens: 2 } }));
-    expect(await run('openai-api', { accountId: 'k1' })).toMatchObject({ ok: true, output: 'Hello', tokensIn: 1 });
+    fetchFake.mockResolvedValue(sse(
+      { model: 'm', choices: [{ delta: { content: 'Hé' } }] }, { choices: [{ delta: { content: 'llo' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2 } }
+    ));
+    expect(await run('openai-api', { accountId: 'k1' })).toMatchObject({ ok: true, output: 'Héllo', modelUsed: 'm', tokensIn: 1, tokensOut: 2 });
+    expect(events.filter((e) => e.type === 'delta').map((e) => e.text)).toEqual(['Hé', 'llo']);
     expect(fetchFake.mock.calls[0][0]).toMatch(/^https:\/\/api\.openai\.com\//);
     expect(fetchFake.mock.calls[0][1].headers.Authorization).toBe('Bearer sk-1');
     fetchFake.mockClear();
@@ -156,6 +169,80 @@ describe('web APIs', () => {
     fetchFake.mockResolvedValue(answer(401, {}));
     expect(await run('openai-api', { accountId: 'k1' })).toMatchObject({ reason: 'login' });
   });
+
+  it('reads the streams of the other providers', async () => {
+    await keys.set({ id: 'a', provider: 'anthropic', value: 'x' });
+    await keys.set({ id: 'g', provider: 'gemini', value: 'x' });
+    fetchFake.mockResolvedValue(sse(
+      { type: 'message_start', message: { model: 'c', usage: { input_tokens: 3 } } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hello' } },
+      { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: 4 } }
+    ));
+    expect(await run('claude-api', { accountId: 'a' })).toMatchObject({ ok: true, output: 'Hello', modelUsed: 'c', tokensIn: 3, tokensOut: 4, tooLong: true });
+    fetchFake.mockResolvedValue(sse({ candidates: [{ content: { parts: [{ thought: true, text: 'hm' }, { text: 'Hello' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } }));
+    expect(await run('gemini-cli', { accountId: 'g' })).toMatchObject({ ok: true, output: 'Hello', tokensIn: 5, tokensOut: 6 });
+    fetchFake.mockImplementation(async (url: string) =>
+      url.endsWith('/api/tags') ? answer(200, { models: [{ name: 'first' }, { name: 'second' }] }) : stream(`${JSON.stringify({ model: 'first', message: { content: 'Hello' } })}\n${JSON.stringify({ done: true, eval_count: 7 })}`)
+    );
+    expect(await run('ollama-local', { endpointUrl: 'http://localhost:11434' })).toMatchObject({ ok: true, output: 'Hello', modelUsed: 'first', tokensOut: 7 });
+    expect(JSON.parse(fetchFake.mock.calls.at(-1)![1].body).model).toBe('first');
+  });
+
+  it('keeps the part it got when an answer is cut off or a limit comes in the middle', async () => {
+    await keys.set({ id: 'k1', provider: 'openai', value: 'sk-1' });
+    fetchFake.mockResolvedValue(sse({ choices: [{ delta: { content: 'half' } }] }));
+    expect(await run('openai-api', { accountId: 'k1' })).toMatchObject({ ok: false, reason: 'other', output: 'half' });
+    fetchFake.mockResolvedValue(sse({ choices: [{ delta: { content: 'half' } }] }, { error: { type: 'rate_limit_exceeded', message: 'slow down' } }));
+    expect(await run('openai-api', { accountId: 'k1' })).toMatchObject({ ok: false, reason: 'limit', output: 'half' });
+  });
+});
+
+describe('permission to change files', () => {
+  const answers: Record<string, string> = {
+    claude: "say({ type: 'result', subtype: 'success', result: 'ok' })",
+    codex: "say({ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'ok' } }); say({ type: 'turn.completed' })",
+    gemini: "say({ type: 'message', role: 'assistant', content: 'ok' }); say({ type: 'result', status: 'success' })",
+    agy: "say({ event: 'result', result: { status: 'SUCCESS', response: 'ok' } })",
+  };
+  const argsOf = async (tool: string, agentId: string, more: object) => {
+    askGeminiTrust.mockResolvedValue(true);
+    const seen = box.tool(tool, answers[tool]);
+    expect(await run(agentId, more)).toMatchObject({ ok: true });
+    return seen().args;
+  };
+
+  it.each([
+    ['claude', 'claude-cli', ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob'], ['--permission-mode', 'acceptEdits']],
+    ['codex', 'chatgpt-cli', ['exec', '--sandbox', 'read-only'], ['exec', '--sandbox', 'workspace-write']],
+    ['gemini', 'gemini-cli', ['--approval-mode', 'default'], ['--approval-mode', 'auto_edit']],
+  ])('%s', async (tool, agentId, no, yes) => {
+    expect((await argsOf(tool, agentId, {})).slice(0, no.length)).toEqual(no);
+    // Anything but a real yes is a no.
+    expect((await argsOf(tool, agentId, { mayEdit: 'yes' })).slice(0, no.length)).toEqual(no);
+    expect((await argsOf(tool, agentId, { mayEdit: true })).slice(0, yes.length)).toEqual(yes);
+  });
+
+  it('codex keeps the limit when it goes on with a session', async () => {
+    const args = await argsOf('codex', 'chatgpt-cli', { sessionId: 'c-1' });
+    expect(args.slice(0, 5)).toEqual(['exec', '--sandbox', 'read-only', 'resume', 'c-1']);
+  });
+
+  it('agy gets a rule for this run, next to the rules the user made', async () => {
+    const file = path.join(box.home, '.gemini', 'antigravity-cli', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ['command(*)'], deny: ['read_file(/secret)'] } }));
+    const [flag, json] = await argsOf('agy', 'agy-cli', {});
+    expect(flag).toBe('--settings');
+    expect(JSON.parse(json).permissions).toEqual({ allow: ['command(*)'], deny: ['read_file(/secret)', 'write_file(*)', 'command(*)'] });
+    expect((await argsOf('agy', 'agy-cli', { mayEdit: true })).slice(0, 2)).toEqual(['--mode', 'accept-edits']);
+  });
+});
+
+it('passes on when Claude says its limit ends', async () => {
+  const at = 1893456000;
+  box.tool('claude', `say({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'half' } } });
+say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: ${at}, rateLimitType: 'five_hour', utilization: 1 } });
+say({ type: 'result', subtype: 'success', is_error: true, result: 'Stopped' });`);
+  expect(await run('claude-cli')).toMatchObject({ ok: false, reason: 'limit', output: 'half', limit: { reached: true, resetsAt: at * 1000, usedPct: 100, window: '5h' } });
 });
 
 it('shows MCP commands without their secrets', () => {

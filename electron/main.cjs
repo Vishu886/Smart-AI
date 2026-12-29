@@ -5,6 +5,7 @@ const { createBridge, LOGIN_PAGES } = require('./localBridge.cjs');
 const { createFolderStore } = require('./folders.cjs');
 const { createKeyStore, electronCrypto, withoutKeys, cleanOldStateFile } = require('./keys.cjs');
 const { readJson, writeJson } = require('./files.cjs');
+const { createStateStore } = require('./stateFile.cjs');
 const validate = require('./validate.cjs');
 
 // Keep this file and the app name: a new address or name would make the browser storage of version 1 unreachable.
@@ -59,6 +60,7 @@ function createWindow() {
 function start() {
   const data = app.getPath('userData');
   const stateFile = path.join(data, 'smart-ai-state.json');
+  const state = createStateStore({ file: path.join(data, 'smart-ai-state-2.json'), oldFile: stateFile });
   const keys = createKeyStore({ file: path.join(data, 'keys.json'), crypto: electronCrypto(safeStorage) });
   const folders = createFolderStore({ file: path.join(data, 'folders.json'), scratch: path.join(data, 'scratch') });
   const bridge = createBridge({
@@ -90,12 +92,8 @@ function start() {
       }
     });
 
-  on('load-disk-state', async () => withoutKeys(readJson(stateFile)));
-  on('save-disk-state', async (input) => {
-    if ((await cleaned).left) return { ok: false, error: 'Old keys are still in the saved state' };
-    writeJson(stateFile, withoutKeys(validate.state(input)));
-    return { ok: true };
-  });
+  on('load-disk-state', async () => state.load());
+  on('save-disk-state', async (input) => state.save(validate.state(input)));
   on('select-folder', async () => {
     const res = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return res.canceled || !res.filePaths.length ? null : folders.approve(res.filePaths[0]);

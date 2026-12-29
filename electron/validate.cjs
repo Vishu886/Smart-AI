@@ -34,6 +34,7 @@ function run(input) {
     model: optional(p.model, (v) => word(v, 'model')),
     folderPath: optional(p.folderPath, (v) => text(v, 'folder', 4096)),
     endpointUrl: optional(p.endpointUrl, (v) => text(v, 'address', 2048)),
+    mayEdit: p.mayEdit === true,
     timeoutSec: seconds === undefined ? 600 : Number.isFinite(seconds) ? Math.min(7200, Math.max(10, seconds)) : fail('time limit'),
   };
 }

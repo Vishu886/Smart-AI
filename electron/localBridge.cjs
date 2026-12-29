@@ -228,7 +228,7 @@ function createBridge({
         child.once('error', () => resolve(false));
         child.unref();
       });
-      if (started) return { ok: true, method: 'cli', message: `Started the ${adapter.bin} sign-in. Finish it in your browser, then press Sync.` };
+      if (started) return { ok: true, method: 'cli', message: `Started the ${adapter.bin} sign-in. Finish it in your browser, then try again.` };
     }
     const page = LOGIN_PAGES[providerId];
     if (page && openPage) {
@@ -285,17 +285,22 @@ function createBridge({
     }, p.timeoutSec * 1000);
     run.stop = () => control.abort();
     if (run.stopped) control.abort();
+    let soFar = '';
+    const onText = (text) => {
+      soFar += text;
+      emit({ type: 'delta', text });
+    };
     emit({ type: 'tool', kind: 'command', status: 'running', stepId: 'api', label: `Asking ${provider}` });
     try {
-      const res = await ask({ provider, key: key?.value, endpointUrl: p.endpointUrl, model: p.model, system: p.system, messages: p.messages, fetch, signal: control.signal });
+      const res = await ask({ provider, key: key?.value, endpointUrl: p.endpointUrl, model: p.model, system: p.system, messages: p.messages, fetch, signal: control.signal, onText });
       emit({ type: 'tool', kind: 'command', status: 'done', stepId: 'api', label: `Asking ${provider}` });
       if (!res.output) return { ok: false, reason: 'other', error: `${provider} sent an empty answer`, ...res };
       return { ok: true, ...res };
     } catch (err) {
       emit({ type: 'tool', kind: 'command', status: 'error', stepId: 'api', label: `Asking ${provider}`, detail: err.message });
-      if (run.stopped) return { ok: false, reason: 'stopped', error: 'Stopped' };
-      if (late) return { ok: false, reason: 'timeout', error: `No answer within ${p.timeoutSec} seconds` };
-      throw err;
+      if (run.stopped) return { ok: false, reason: 'stopped', output: soFar, error: 'Stopped' };
+      if (late) return { ok: false, reason: 'timeout', output: soFar, error: `No complete answer within ${p.timeoutSec} seconds` };
+      return { ok: false, reason: err.reason || reasonFor(err.message), output: soFar, error: err.message };
     } finally {
       clearTimeout(timer);
     }
@@ -324,7 +329,13 @@ function createBridge({
 
     const goOn = p.sessionId && adapter.resumes !== false;
     const prompt = goOn ? p.messages[p.messages.length - 1].content : asPrompt(p.system, p.messages);
-    const { args, input } = adapter.start({ prompt, sessionId: goOn ? p.sessionId : undefined, model: p.model });
+    const { args, input } = adapter.start({
+      prompt,
+      sessionId: goOn ? p.sessionId : undefined,
+      model: p.model,
+      mayEdit: p.mayEdit,
+      permissions: adapter.bin === 'agy' ? readJson(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'))?.permissions : undefined,
+    });
     const state = { text: '', tools: new Map() };
     emit({ type: 'thought', kind: 'thought', text: `Starting ${adapter.bin}…` });
     const job = startProcess({
@@ -353,7 +364,7 @@ function createBridge({
       tokensIn: state.tokensIn,
       tokensOut: state.tokensOut,
       costUsd: state.costUsd,
-      limits: state.limits,
+      limit: state.limit,
       sessionId: adapter.resumes === false ? undefined : state.sessionId,
     };
     const bad = (reason, error) => ({ ok: false, ...seen, reason, error });
@@ -361,7 +372,7 @@ function createBridge({
     if (out.ended === 'timeout') return bad('timeout', `${adapter.bin} was still busy after ${p.timeoutSec} seconds and was stopped`);
     if (out.ended === 'error') return bad('other', out.error);
     const error = state.error || (out.code !== 0 && (state.notice || out.stderr.trim().slice(-2000) || `${adapter.bin} ended with code ${out.code}`));
-    if (error) return bad(reasonFor(`${error}\n${out.stderr}`), error);
+    if (error) return bad(state.limit?.reached ? 'limit' : reasonFor(`${error}\n${out.stderr}`), error);
     if (!state.finished) return bad('other', `${adapter.bin} ended without finishing its answer`);
     if (!seen.output) return bad('other', `${adapter.bin} sent an empty answer`);
     return { ok: true, ...seen };
@@ -451,6 +462,8 @@ function createBridge({
 
     return {
       plan,
+      // Counted from the local history against assumed allowances. The tool does not say how much is really left.
+      estimated: true,
       fiveHourRemainingPct,
       fiveHourResetIn: fiveHourResetIso ? formatResetDelta(fiveHourResetIso) : 'Ready',
       fiveHourResetIso,

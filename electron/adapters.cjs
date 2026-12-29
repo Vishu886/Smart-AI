@@ -2,14 +2,17 @@
  * One adapter per command line tool: how to ask it something, how to go on with an earlier session, and how to read
  * what it prints. The prompt always travels through stdin, never as an argument.
  *
+ * `mayEdit` is the user's choice. It is always passed on, also when it is "no": some of these tools change files without
+ * asking when they run without a screen.
+ *
  * Flags checked on 2026-12-29:
- *   claude  `claude --help` 2.1.356
- *   codex   github.com/openai/codex codex-rs/exec/src/cli.rs and exec_events.rs
+ *   claude  `claude --help` 2.1.356 and code.claude.com/docs/en/cli-reference
+ *   codex   github.com/openai/codex codex-rs/exec/src/cli.rs, exec_events.rs and utils/cli/src/shared_options.rs
  *   gemini  github.com/google-gemini/gemini-cli docs/cli/cli-reference.md and packages/core/src/output/types.ts
- *   agy     antigravity.google/docs/cli/headless
+ *   agy     antigravity.google/docs/cli/headless, /reference, /settings and /permissions
  *
  * read(message, state, emit) looks at one JSON line. It fills in state: text, sessionId, model, tokensIn, tokensOut,
- * costUsd, limits, error, finished.
+ * costUsd, limit, error, finished.
  */
 const kindOf = (tool) => {
   if (/view|read|list|grep|glob|find|search|explore|fetch/i.test(tool)) return 'explore';
@@ -37,11 +40,23 @@ const toolDone = (state, emit, id, failed, output) => {
   if (step) emit({ type: 'tool', status: failed ? 'error' : 'done', ...step, detail: short(output) });
 };
 
+/** resetsAt is in seconds. How much is used is only sometimes given, and then as a part of 1. */
+function claudeLimit(info) {
+  const used = info.utilization;
+  return {
+    reached: info.status === 'rejected',
+    resetsAt: Number.isFinite(info.resetsAt) ? (info.resetsAt < 1e12 ? info.resetsAt * 1000 : info.resetsAt) : undefined,
+    usedPct: Number.isFinite(used) && used >= 0 && used <= 1 ? Math.round(used * 100) : undefined,
+    window: { five_hour: '5h', seven_day: 'weekly' }[info.rateLimitType],
+  };
+}
+
 const claude = {
   bin: 'claude',
   login: ['auth', 'login'],
-  start: ({ prompt, sessionId, model }) => ({
+  start: ({ prompt, sessionId, model, mayEdit }) => ({
     args: [
+      ...(mayEdit ? ['--permission-mode', 'acceptEdits'] : ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob']),
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       ...(model ? ['--model', model] : []),
       ...(sessionId ? ['--resume', sessionId] : []),
@@ -67,7 +82,7 @@ const claude = {
       for (const part of m.message.content) {
         if (part.type === 'tool_result') toolDone(state, emit, part.tool_use_id, part.is_error, part.content);
       }
-    } else if (m.type === 'rate_limit_event' && m.rate_limit_info) state.limits = m.rate_limit_info;
+    } else if (m.type === 'rate_limit_event' && m.rate_limit_info) state.limit = claudeLimit(m.rate_limit_info);
     else if (m.type === 'result') {
       state.finished = true;
       const u = m.usage || {};
@@ -85,9 +100,10 @@ const claude = {
 const codex = {
   bin: 'codex',
   login: ['login'],
-  start: ({ prompt, sessionId, model }) => ({
+  start: ({ prompt, sessionId, model, mayEdit }) => ({
+    // --sandbox belongs to `exec` and has to stand before `resume`.
     // The folder was already approved in Smart AI, so it does not have to be a git repository as well.
-    args: ['exec', ...(sessionId ? ['resume', sessionId] : []), '--json', '--skip-git-repo-check', ...(model ? ['--model', model] : []), '-'],
+    args: ['exec', '--sandbox', mayEdit ? 'workspace-write' : 'read-only', ...(sessionId ? ['resume', sessionId] : []), '--json', '--skip-git-repo-check', ...(model ? ['--model', model] : []), '-'],
     input: prompt,
   }),
   read(m, state, emit) {
@@ -122,8 +138,9 @@ const gemini = {
   login: null,
   // `--resume` takes a list number, not a session id, so the whole conversation is sent each time.
   resumes: false,
-  start: ({ prompt, model }) => ({
-    args: ['--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
+  start: ({ prompt, model, mayEdit }) => ({
+    // In `default` everything that would need a question is refused, because nobody can answer it.
+    args: ['--approval-mode', mayEdit ? 'auto_edit' : 'default', '--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
     input: prompt,
   }),
   read(m, state, emit) {
@@ -145,8 +162,15 @@ const gemini = {
 const agy = {
   bin: 'agy',
   login: ['login'],
-  start: ({ prompt, sessionId, model }) => ({
+  /**
+   * Without --mode it changes files by itself, so "no" is a rule for this one run. Such a rule replaces the user's own
+   * list of permissions, which is why that list is passed along in `permissions`.
+   */
+  start: ({ prompt, sessionId, model, mayEdit, permissions = {} }) => ({
     args: [
+      ...(mayEdit
+        ? ['--mode', 'accept-edits']
+        : ['--settings', JSON.stringify({ agentMode: '', permissions: { ...permissions, deny: [...(permissions.deny || []), 'write_file(*)', 'command(*)'] } })]),
       '--input-format', 'stream-json', '--output-format', 'stream-json',
       ...(model ? ['--model', model] : []),
       ...(sessionId ? ['--conversation', sessionId] : []),
