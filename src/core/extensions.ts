@@ -74,7 +74,7 @@ export const commandRun = (p: PluginHook, res: CommandResult): CommandRun => ({
 export const outcome = (r: CommandRun): string => (r.error ? r.error : r.code === 0 ? 'finished without an error' : `ended with code ${r.code}`);
 
 /** A fence that the output itself cannot close */
-function fenced(text: string): string {
+export function fenced(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   const fence = '`'.repeat(longest + 1);
   return `${fence}\n${text}\n${fence}`;

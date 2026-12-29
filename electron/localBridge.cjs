@@ -400,7 +400,8 @@ function createBridge({
         servers.push({ ...server, key: spec.key, own, name: own ? spec.from.key : `smart-ai-${spec.key}`, tools });
         emit({ type: 'tool', kind: 'command', status: 'done', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: `Tools it may use: ${tools.join(', ')}` });
       } catch (err) {
-        emit({ type: 'tool', kind: 'command', status: 'error', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: err.message });
+        // An open question is not an error yet: the page asks it and tries again.
+        if (!err.ask) emit({ type: 'tool', kind: 'command', status: 'error', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: err.message });
         if (run.stopped) break;
         return { ok: false, reason: ['approval', 'refused'].includes(err.reason) ? err.reason : 'mcp', error: `@${spec.key}: ${err.message}`, ask: err.ask };
       }

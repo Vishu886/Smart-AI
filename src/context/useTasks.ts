@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { MCPServer, PluginHook, RouteStepPlan, StepOutput, TaskRun, TraceLogEntry } from '../types/orchestrator';
 import type { Settings } from '../core/savedState';
 import { accountFor, pickAgent, providerOf, rankAgents } from '../core/routing';
-import { CommandRun, outcome, sentAlong, whatIsUsed } from '../core/extensions';
-import { planTask, runTask } from '../core/taskRunner';
+import { CommandRun, fenced, outcome, sentAlong, whatIsUsed } from '../core/extensions';
+import { planTask, runTask, usesServers } from '../core/taskRunner';
 import { costText, sumTokens } from '../core/usage';
 import type { Runner } from './useRunner';
 
@@ -61,7 +61,7 @@ export function useTasks(
       logs.push({ id: `${id}-${logs.length}`, timestamp: clock(), type, message });
       show();
     };
-    const tags = [...used.servers, ...used.before, ...used.texts, ...used.after].map((x) => x.trigger);
+    const tags = [...used.before, ...used.texts, ...used.after].map((x) => x.trigger);
     const task: TaskRun = {
       id,
       title: prompt.length > 48 ? `${prompt.slice(0, 48)}…` : prompt,
@@ -80,7 +80,7 @@ export function useTasks(
     setRunningId(id);
     setTasks((prev) => [task, ...prev].slice(0, 200));
     setShown({ taskId: id, plan, logs, outputs: [] });
-    log('planner', `${plan.length} step${plan.length > 1 ? 's' : ''} in ${folder || 'no folder'} • files ${mayEdit && folder ? 'may be changed in step 1' : 'are only read'}`);
+    log('planner', `${plan.length} step${plan.length > 1 ? 's' : ''} in ${folder || 'no folder'} • the AIs ${mayEdit && folder ? 'may change files in step 1' : 'only read files'}`);
 
     const commandSteps: StepOutput[] = [];
     const runCommands = async (list: typeof used.before): Promise<{ done: CommandRun[]; problem?: string }> => {
@@ -88,8 +88,8 @@ export function useTasks(
       const res = await runner.commands(id, list, folder, (evt) => evt.status === 'running' && log('info', `Running ${evt.label}`));
       for (const r of res.done) {
         const out: StepOutput = {
-          stepId: `command-${commandSteps.length + 1}`, label: `${r.trigger}: ${r.command}`, agentId: 'command', accountLabel: outcome(r), tags: [], status: r.error ? 'failed' : 'done',
-          cost: '', latencyMs: Date.now() - began, output: r.output ? `\`\`\`\`\`\`\n${r.output}\n\`\`\`\`\`\`` : '', error: r.error,
+          stepId: `command-${commandSteps.length + 1}`, label: `${r.trigger}: ${r.command}`, agentId: 'command', accountLabel: outcome(r), tags: [], exitCode: r.code, status: r.error ? 'failed' : 'done',
+          cost: '', latencyMs: Date.now() - began, output: r.output ? fenced(r.output) : '', error: r.error,
         };
         commandSteps.push(out);
         outputs.set(out.stepId, out);
@@ -98,10 +98,10 @@ export function useTasks(
       return res;
     };
     const before = await runCommands(used.before);
-    const along = sentAlong(used, before.done);
-    const fullPrompt = along ? `${prompt}\n\n${along}` : prompt;
+    const withAlong = (servers: MCPServer[]) => [prompt, sentAlong({ texts: used.texts, servers }, before.done)].filter(Boolean).join('\n\n');
 
-    const result = before.problem ? { status: runner.isStopped(id) ? ('Stopped' as const) : ('Failed' as const), errorReason: before.problem, outputs: [] } : await runTask(plan, fullPrompt, mayEdit, tags, {
+    const result = before.problem ? { status: runner.isStopped(id) ? ('Stopped' as const) : ('Failed' as const), errorReason: before.problem, outputs: [] } : await runTask(plan, withAlong([]), mayEdit, tags, {
+      forWork: { prompt: withAlong(used.servers), tags: [...used.servers.map((s) => s.trigger), ...tags] },
       after: async () => {
         const { done } = await runCommands(used.after);
         return done.length ? sentAlong({ texts: [], servers: [] }, done)! : '';
@@ -117,7 +117,7 @@ export function useTasks(
       },
       run: async (step, turns, stepMayEdit, avoid) => {
         // The plan is from before the first step. Its AI may have reached its limit since then.
-        const servers = step.kind === 'work' || step.kind === 'opinion' ? used.servers : [];
+        const servers = usesServers(step.kind) ? used.servers : [];
         const input = runner.routeInput(servers);
         const planned = pickAgent(input, step.agentId);
         const others = rankAgents(input).filter((p) => !avoid.some((id) => providerOf(id) === providerOf(p.agent.id)));
@@ -147,7 +147,7 @@ export function useTasks(
             log('warning', `${from.agent.id} reached its limit → ${to.agent.id} goes on with the work so far`);
           },
           onEvent: (evt, by) => {
-            if (evt.type === 'tool' && evt.label && evt.status !== 'running') log(evt.status === 'error' ? 'warning' : 'info', `${by.agent.id} ran ${evt.label}`);
+            if (evt.type === 'tool' && evt.label && evt.status !== 'running') log(evt.status === 'error' ? 'warning' : 'info', evt.stepId?.startsWith('mcp-') ? `${evt.label}${evt.status === 'error' ? ' did not work' : ': connected'}` : `${by.agent.id} ran ${evt.label}`);
             if (evt.type === 'delta' && evt.text) {
               text += evt.text;
               outputs.set(step.stepId, { ...outputs.get(step.stepId)!, agentId: by.agent.id, output: text });

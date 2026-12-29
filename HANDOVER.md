@@ -56,6 +56,7 @@ The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still versio
 - Servers that need a sign-in in the browser (OAuth) cannot be added. Those with a fixed header can.
 
 ### Known limits
+- **"Always allow" covers the command, not what it starts.** An AI that may change files can change the script behind an allowed `npm run lint`.
 - Servers in Codex's own settings are not found, because that file is TOML.
 - "Work" and "personal" use of the same tool needs separate config folders for each tool. The app only knows one sign-in per tool, plus keys. It never switches between accounts of one provider by itself.
 - The window buttons, Ctrl K, Ctrl N and the search box do little or nothing yet (Stage 4). Fonts come from the system until then.

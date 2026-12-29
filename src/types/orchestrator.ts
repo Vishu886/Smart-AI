@@ -124,6 +124,8 @@ export interface StepOutput {
   agentId: string;
   accountLabel: string;
   tags: string[];
+  /** Only for the command of a plugin */
+  exitCode?: number;
   status: 'running' | 'done' | 'failed' | 'skipped';
   /** The AIs that reached a limit on this step, in order */
   failoverFrom?: string[];

@@ -91,7 +91,7 @@ If an AI reaches its limit, one from another provider goes on with what was alre
 
 ### 5. Plugins & MCP Servers
 - **Plugins:** Use **+ Add Custom Plugin** to make a `/name` that runs a command before the message (`Pre-Prompt Command`), after the answer (`Post-Response Command`), or adds a text (`System Addon`). A command is one program without a shell, runs in the project folder, and only after you allowed exactly that command.
-- **MCP Servers:** Use **+ Add MCP Server** to add a program (`stdio`) or an address (`http`). **Check** really starts or calls it and lists its tools. Write its `@name` in a message to use it. It works with Claude Code, Codex and Gemini CLI; Antigravity only uses the servers in its own settings.
+- **MCP Servers:** Use **+ Add MCP Server** to add a program (`stdio`) or an address (`http`). **Check** really starts or calls it and lists its tools. Write its `@name` in a message to use it. It is built for Claude Code, Codex and Gemini CLI from their documentation, and has not been tried with the real tools yet. Antigravity only uses the servers in its own settings.
 
 ### 6. Chat & Fleet
 - Start a new session with **+ New Chat**, pick or expand a **Project folder**, attach `@MCP` or `/Plugin` tokens, and send prompts while monitoring all 7 agents and daily usage in the right-hand **Agent Fleet** rail.

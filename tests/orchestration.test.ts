@@ -6,7 +6,7 @@ import { INITIAL_AGENTS } from '../src/data/mockData';
 import { Turn, historyFor, sessionFor } from '../src/core/conversation';
 import { FailoverResult, runWithFailover } from '../src/core/failover';
 import { POLICIES, Pick, RouteInput, pickAgent, rankAgents } from '../src/core/routing';
-import { planTask, promptFor, runTask } from '../src/core/taskRunner';
+import { planTask, promptFor, runTask, usesServers } from '../src/core/taskRunner';
 import { load, sandbox } from './standIn';
 
 const { createBridge } = load('../electron/localBridge.cjs');
@@ -182,6 +182,27 @@ describe('a task', () => {
     expect(codex().args).toContain('read-only');
     expect(codex().input).toContain('I fixed it');
     expect(codex().input).toContain('Fix the bug');
+  });
+
+  it('tells only the steps that get the MCP servers about them', async () => {
+    for (const mode of ['Smart Auto-Distribute', 'Parallel Consensus']) {
+      const plan = steps(mode);
+      const told: [string, boolean][] = [];
+      const shown: StepOutput[] = [];
+      await runTask(plan, 'Fix the bug', false, ['/lint'], {
+        forWork: { prompt: 'Fix the bug with SERVER', tags: ['@notes', '/lint'] },
+        stopped: () => false,
+        costText: () => '',
+        onStep: (o) => shown.push(o),
+        run: async (step, turns) => {
+          told.push([step.kind, turns[0].content.includes('SERVER')]);
+          return { ok: true, output: 'ok', from: [], pick: pickAgent(input(), step.agentId) as Pick };
+        },
+      });
+      expect(told.length).toBe(plan.length);
+      for (const [kind, server] of told) expect(server, kind).toBe(usesServers(kind as RouteStepPlan['kind']));
+      for (const o of shown) expect(o.tags.includes('@notes'), o.label).toBe(usesServers(plan.find((s) => s.stepId === o.stepId)!.kind));
+    }
   });
 
   it('is not lost when the AI of the second step reaches its limit', async () => {

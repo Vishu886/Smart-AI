@@ -47,6 +47,9 @@ export function planTask(input: RouteInput, prompt: string, mode: string, target
   };
 }
 
+/** Whoever checks or compares only reads the results. */
+export const usesServers = (kind: RouteStepPlan['kind']): boolean => kind === 'work' || kind === 'opinion';
+
 const quote = (o: StepOutput) => `--- Answer from ${o.agentId} ---\n${o.output}\n--- end ---`;
 
 export function promptFor(kind: RouteStepPlan['kind'], prompt: string, before: StepOutput[], after = ''): string {
@@ -65,6 +68,8 @@ export interface TaskDeps {
   run: (step: RouteStepPlan, turns: Turn[], mayEdit: boolean, avoid: string[]) => Promise<FailoverResult>;
   /** Commands that run once the work is done. What they printed goes to the AI that checks or compares. */
   after?: () => Promise<string>;
+  /** For the steps that do the work. Only they get the MCP servers, so only they are told about them. */
+  forWork?: { prompt: string; tags: string[] };
   onStep: (output: StepOutput) => void;
   stopped: () => boolean;
   costText: (result: FailoverResult) => string;
@@ -83,8 +88,9 @@ export async function runTask(steps: RouteStepPlan[], prompt: string, mayEdit: b
     deps.onStep(o);
     return o;
   };
+  const works = (s: RouteStepPlan) => usesServers(s.kind);
   const blank = (s: RouteStepPlan, status: StepOutput['status']): StepOutput => ({
-    stepId: s.stepId, label: s.label, agentId: s.agentId, accountLabel: s.accountLabel, tags, status, cost: '', latencyMs: 0, output: '',
+    stepId: s.stepId, label: s.label, agentId: s.agentId, accountLabel: s.accountLabel, tags: works(s) ? deps.forWork?.tags ?? tags : tags, status, cost: '', latencyMs: 0, output: '',
   });
 
   let after = '';
@@ -92,7 +98,7 @@ export async function runTask(steps: RouteStepPlan[], prompt: string, mayEdit: b
     put(blank(s, 'running'));
     const began = Date.now();
     // Only the step that does the work may change files. Several AIs writing at once would undo each other.
-    const res = await deps.run(s, [{ role: 'user', content: promptFor(s.kind, prompt, before, after) }], mayEdit && s.kind === 'work', avoid);
+    const res = await deps.run(s, [{ role: 'user', content: promptFor(s.kind, works(s) ? deps.forWork?.prompt ?? prompt : prompt, before, after) }], mayEdit && s.kind === 'work', avoid);
     return put({
       ...blank(s, res.ok ? 'done' : 'failed'),
       agentId: res.pick.agent.id,

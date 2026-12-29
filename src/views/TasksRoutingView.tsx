@@ -351,7 +351,7 @@ export const TasksRoutingView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[12px] font-semibold">{step.label}</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#0F2924] text-[#16C784] border border-[#16C784]/30 font-mono text-[11px]">
+                <span className={`px-2.5 py-0.5 rounded-full border font-mono text-[11px] ${step.error || step.exitCode ? 'bg-[#2B2214] text-[#F4B740] border-[#F4B740]/30' : 'bg-[#0F2924] text-[#16C784] border-[#16C784]/30'}`}>
                   {step.agentId} • {step.accountLabel}
                 </span>
                 {step.status !== 'done' && <span className="font-mono text-[11px] text-[#F4B740]">{step.status === 'running' ? 'running...' : step.status === 'skipped' ? 'not run' : 'did not finish'}</span>}
