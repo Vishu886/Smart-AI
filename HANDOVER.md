@@ -1,17 +1,17 @@
 # Handover: Smart AI v2
 
 Work happens on the branch `smart-ai/v2`. The plan with all five stages is in `docs/HANDOFF-v2.md`.
-The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still version 1.4.0. Each push of a later stage, a pull request and a release need the owner's yes first.
+The plan and Stages 1 to 3 are on GitHub in that branch; `main` is still version 1.4.0. Each push of a later stage, a pull request and a release need the owner's yes first.
 
-## Where it stands (29 December 2026)
+## Where it stands (30 December 2026)
 
 | Stage | State |
 |---|---|
 | 1. Safe base | Done |
 | 2. Honest core | Done |
 | 3. MCP servers and plugins | Done |
-| 4. Polish | Next |
-| 5. Release | Not started |
+| 4. Polish | Done |
+| 5. Release | Next |
 
 ### What Stage 1 changed
 - **No shell.** `electron/findTool.cjs` finds a tool in PATH and, for an npm `.cmd` file, works out the program behind it. `electron/runProcess.cjs` starts that directly. The prompt goes through stdin. A `.cmd` file that cannot be read is refused.
@@ -36,13 +36,24 @@ The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still versio
 - Stop button, time limit, live text for every AI, live model lists for keys and Ollama.
 
 ### What Stage 3 changed
-- **`@name` gives the AI an MCP server** for the rest of that chat, or for the working step of a task. `electron/mcp.cjs` starts or calls the server itself first and asks for its tools. If that fails, nothing is sent to the AI. **Check** in MCPs does the same, and nothing is called connected without it.
+- **`@name` gives the AI an MCP server** for the rest of that chat, or for the working step of a task. `electron/mcp.cjs` starts or calls the server itself first and asks for its tools. If that fails, nothing is sent to the AI. **Check** in Tools does the same, and nothing is called connected without it.
 - **How each tool gets it** (`electron/adapters.cjs`, sources at the top): Claude through `--mcp-config` with a temporary file, Codex through `-c`, Gemini through an extra lowest layer of settings. The user's own settings are never written. Antigravity has no way to do this for one run, so it only uses servers from its own settings. AIs that work with an API key get none.
 - **Which tools:** while "AI tools may change files" is off, only those the server marks as reading, unless the user ticked "Always allow all its tools". The mark comes from the server, so it is only as honest as the server.
 - **`/name` uses a plugin** (`src/core/extensions.ts`): a command before the message, a command after the answer, or a text. A command is one program without a shell (`electron/commandLine.cjs`). Its output is shown and goes to the AI; what was sent is under "Sent along with it".
 - **Nothing starts without a yes** (`electron/approvals.cjs`): for exactly this command in this folder, or exactly this server with these values. The desktop app asks in its own window, which the page cannot answer. `npm run dev` asks in the page and forgets the answer when it stops.
 - **Passwords for servers** are kept with the API keys (`mcp:<id>:<name>`). The page and the saved state only know their names.
 - **Ready-made plugins**: those that could not work are gone, and those whose program is missing are not shown. `npx --no` never downloads anything.
+
+### What Stage 4 changed
+- **First-run page** (`src/views/SetupView.tsx`): name, AIs found, folder. All of it can be left out and it starts no AI. `settings.setupDone` decides; it is only false for somebody without any saved state, old or new. Settings can show the page again.
+- **No default name.** Without one the AIs are told none and the app greets without it. Somebody who used 1.4.0 keeps the name that was saved, also if it was the old default.
+- **Menu:** Dashboard, Chat, Tasks, History, AIs, Tools (MCP servers and plugins), Settings. The component sheet is opened from Settings, and colors and font are in Settings. Save Config, the bell and the window buttons that did nothing are gone. In a narrow window every screen and the list of chats can be reached.
+- **Colors** are only written in `src/index.css`, by role, for both themes. `tests/theme.test.ts` measures the contrast (4.5:1) and fails when a color is written anywhere else. Code is dark in both themes (`.always-dark`). Own colors belong to one theme now. White on the hover color, and the text colors of the light theme, were changed for this.
+- **Fonts** (Inter, JetBrains Mono, both OFL) come with the app from the `@fontsource-variable` packages. Their licenses are in `public/licenses` and must stay there. Nothing is loaded from the internet. The text size in Settings now changes the whole page.
+- **Keyboard:** a visible focus, Ctrl K (search), Ctrl N (new chat, desktop app only, because browsers keep it), Ctrl Enter (send), and the lists, history and dialogs. Every field has a name for screen readers.
+- **Search** (`src/core/search.ts`) finds chats, tasks, AIs, servers and plugins.
+- **Errors:** when the saved state cannot be loaded the app shows that and does not start, so an empty state can never be saved over the real one. When saving fails it stays on the screen with a button to try again. A screen that breaks does not take the others with it.
+- Text that was typed but not sent survives a look at another screen. Deleting a chat asks first.
 
 ### Tests
 `npm test`. The tools in `tests/standIn.ts` are stand-ins: **never let a test start a real AI tool or read the real home folder.**
@@ -51,7 +62,8 @@ The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still versio
 - A real Windows computer: npm's own `.cmd` files, stopping a tool, sign-in windows, the key store.
 - The packed .exe. The Electron window itself was tried on Linux with stand-in tools: folders, runs, old state, blocked navigation, blocked web access and the single copy all worked.
 - The real tools. The output formats and the permission flags come from their documentation. Try "may change files" off with each real tool first, in a folder that does not matter.
-- Stage 3 on Windows: the CI only runs on a push.
+- Stage 4 on Windows and in Firefox or Safari. It was tried in Chromium and in the built app in Electron on Linux, with stand-in tools, in both themes. The CI passed on Windows and Linux for Stage 3.
+- A real screen reader. Names, roles and contrast were checked by script.
 - **MCP with the real tools and a real server.** Tested with stand-ins that read the settings the way the documentation says. Open questions: whether `codex exec` still refuses tools marked as destructive, and whether Gemini accepts `trust` from that layer of settings.
 - Servers that need a sign-in in the browser (OAuth) cannot be added. Those with a fixed header can.
 
@@ -59,7 +71,8 @@ The plan and Stages 1 and 2 are on GitHub in that branch; `main` is still versio
 - **"Always allow" covers the command, not what it starts.** An AI that may change files can change the script behind an allowed `npm run lint`.
 - Servers in Codex's own settings are not found, because that file is TOML.
 - "Work" and "personal" use of the same tool needs separate config folders for each tool. The app only knows one sign-in per tool, plus keys. It never switches between accounts of one provider by itself.
-- The window buttons, Ctrl K, Ctrl N and the search box do little or nothing yet (Stage 4). Fonts come from the system until then.
+- `PlannerView` and its three parts are not reachable from the app. That was already so in 1.4.0. Stage 5 should bring them back or remove them.
+- The pictures in the README are from 1.4.0.
 
 ---
 

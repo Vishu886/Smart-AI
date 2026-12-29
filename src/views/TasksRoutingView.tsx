@@ -151,7 +151,7 @@ export const TasksRoutingView: React.FC = () => {
             {isExecuting ? (
               <button
                 onClick={stopTask}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-limit-bg)] hover:bg-[var(--color-limit)]/30 text-[var(--color-limit)] border border-[var(--color-limit)]/40 text-[12px] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-limit-bg)] hover:border-current text-[var(--color-limit)] border border-[var(--color-limit)]/40 text-[12px] font-medium transition-colors cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5" />
                 Stop

@@ -475,7 +475,7 @@ export const ChatView: React.FC = () => {
                 {liveChatStatus ? (
                   <button
                     onClick={stopChat}
-                    className="h-8 px-3 rounded-lg bg-[var(--color-limit-bg)] hover:bg-[var(--color-limit)]/30 text-[var(--color-limit)] border border-[var(--color-limit)]/40 flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
+                    className="h-8 px-3 rounded-lg bg-[var(--color-limit-bg)] hover:border-current text-[var(--color-limit)] border border-[var(--color-limit)]/40 flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
                   >
                     <Square className="w-3 h-3" />
                     {live ? 'Stop' : 'Stop the other chat'}

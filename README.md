@@ -12,6 +12,8 @@ Smart AI is a unified control center for orchestrating multiple local AI CLI too
 
 ## Screenshots
 
+These are from version 1.4.0. The menu and the light theme look different now.
+
 ### 1. Dashboard
 ![Dashboard](reference/dashboard-v1.4.0.png)
 
@@ -73,25 +75,26 @@ npm run dist:win
 ### 1. Top bar
 - **LIVE / DEMO:** LIVE asks your real AIs. DEMO shows made-up answers and sends nothing.
 - **Routing Policy:** which AI is picked first: the one with the most quota left, only local and signed-in tools, the fastest, or each in turn.
-- **Refresh Usage / Save Config / Theme.** Everything is also saved by itself.
+- **Refresh usage** asks the tools again. The sun or moon changes the theme. Everything is saved by itself.
 
 ### 2. Dashboard
+- **Search** (Ctrl K) finds chats, tasks, AIs, servers and plugins.
 - Which AIs are ready, what is left of their limits, and what they did. Figures come from real runs or from the tools; estimates are marked, and what a tool does not tell is shown as "not reported".
 
-### 3. Tasks & Routing
+### 3. Tasks
 1. Choose a folder and type the task.
 2. Choose a **Mode**: `Smart Auto-Distribute` (one AI works, another checks), `Single Best Agent`, or `Parallel Consensus` (several answers, then a comparison).
 3. **Preview Route** shows the plan, **Assign & Run** starts it. **Stop** ends it at any time.
 
 If an AI reaches its limit, one from another provider goes on with what was already done.
 
-### 4. Agents & Accounts
+### 4. AIs and Settings
 - Sign in to a tool, add an API key, and choose the account and the model for each AI.
-- **Settings** has the time limit for a run, whether paid keys may be picked by themselves, and whether the AI tools may change files. That last one is off until you turn it on.
+- **Settings** has the time limit for a run, whether paid keys may be picked by themselves, and whether the AI tools may change files. That last one is off until you turn it on. Your name, the theme, colors and font are there too.
 
-### 5. Plugins & MCP Servers
+### 5. Tools: MCP servers and plugins
 - **Plugins:** Use **+ Add Custom Plugin** to make a `/name` that runs a command before the message (`Pre-Prompt Command`), after the answer (`Post-Response Command`), or adds a text (`System Addon`). A command is one program without a shell, runs in the project folder, and only after you allowed exactly that command.
 - **MCP Servers:** Use **+ Add MCP Server** to add a program (`stdio`) or an address (`http`). **Check** really starts or calls it and lists its tools. Write its `@name` in a message to use it. It is built for Claude Code, Codex and Gemini CLI from their documentation, and has not been tried with the real tools yet. Antigravity only uses the servers in its own settings.
 
-### 6. Chat & Fleet
-- Start a new session with **+ New Chat**, pick or expand a **Project folder**, attach `@MCP` or `/Plugin` tokens, and send prompts while monitoring all 7 agents and daily usage in the right-hand **Agent Fleet** rail.
+### 6. Chat
+- Start a new session with **+ New Chat** (Ctrl N in the desktop app), send with Ctrl Enter, pick or expand a **Project folder**, attach `@MCP` or `/Plugin` tokens, and send prompts while monitoring all 7 agents and daily usage in the right-hand **Agent Fleet** rail.
