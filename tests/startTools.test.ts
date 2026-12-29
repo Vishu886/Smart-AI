@@ -50,8 +50,14 @@ describe('starting a tool that npm installed as a .cmd file', () => {
 
   it('never looks in the current folder or in relative PATH entries', () => {
     box.tool('gemini', '');
-    expect(find('gemini', { PATH: `.;npm;${path.relative(process.cwd(), box.bin)}` })).toBeNull();
-    expect(find('gemini', {})).toBeNull();
+    const before = process.cwd();
+    process.chdir(box.bin); // so that each of these entries would really lead to the tool
+    try {
+      expect(find('gemini', { PATH: `.;..\\npm;../npm;;${box.env.PATH.split(';')[1]}` })).toBeNull();
+      expect(find('gemini', {})).toBeNull();
+    } finally {
+      process.chdir(before);
+    }
   });
 });
 
