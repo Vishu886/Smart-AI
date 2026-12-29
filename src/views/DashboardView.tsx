@@ -9,14 +9,15 @@ import {
   Play,
   Plug,
   Plus,
-  Search,
   Server,
   Sliders,
   Sparkles,
+  User,
   Zap,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { CompactAgentCard } from '../components/AgentCard';
+import { SearchBox } from '../components/SearchBox';
 import { TaskStatusIcon } from '../components/TaskStatusIcon';
 import { Period, greeting, lastSevenDays, runsIn, tokensOf } from '../core/usage';
 
@@ -29,8 +30,6 @@ export const DashboardView: React.FC = () => {
     tasks,
     openTask,
     runs,
-    searchQuery,
-    setSearchQuery,
   } = useOrchestrator();
 
   const [showAllAgents, setShowAllAgents] = useState(false);
@@ -47,12 +46,7 @@ export const DashboardView: React.FC = () => {
   const paidRequests = shownRuns.filter((r) => r.paid).length;
   const bars = lastSevenDays(runs);
 
-  const filteredAgents = agents.filter(
-    (a) =>
-      a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      a.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-  const visibleAgents = showAllAgents ? filteredAgents : filteredAgents.slice(0, 4);
+  const visibleAgents = showAllAgents ? agents : agents.slice(0, 4);
 
   const maxBar = Math.max(1, ...bars.map((b) => b.requests));
 
@@ -66,19 +60,7 @@ export const DashboardView: React.FC = () => {
             Your AIs, what they did and how much of their limits is left.
           </p>
         </div>
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-[var(--color-text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search agents, tasks, plugins, MCPs..."
-            className="w-full pl-9 pr-14 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[var(--color-primary)] text-[12px]"
-          />
-          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-[var(--color-elevated)] border border-[var(--color-border-subtle)] font-mono text-[10px] text-[var(--color-text-muted)]">
-            Ctrl K
-          </span>
-        </div>
+        <SearchBox />
       </div>
 
       {/* Hero Welcome Card + 2x2 KPI Grid */}
@@ -87,16 +69,16 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-accent-blue)] p-0.5 shrink-0 shadow-lg shadow-[var(--color-primary)]/20">
               <div className="w-full h-full rounded-[14px] bg-[var(--color-card)] flex items-center justify-center text-xl font-bold text-[var(--color-text-primary)]">
-                {userName.charAt(0).toUpperCase()}
+                {userName ? userName.charAt(0).toUpperCase() : <User className="w-6 h-6" />}
               </div>
             </div>
             <div>
               <h2 className="text-[18px] font-semibold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[var(--color-primary-secondary)]" />
-                {greeting()}, {userName}!
+                {greeting()}{userName && `, ${userName}`}!
               </h2>
               <p className="text-[13px] text-[var(--color-text-muted)] mt-0.5 max-w-md">
-                {readyCount ? `${readyCount} of your AIs ${readyCount === 1 ? 'is' : 'are'} ready.` : 'No AI is ready yet. Sign in to a tool or add a key in Agents & Accounts.'}
+                {readyCount ? `${readyCount} of your AIs ${readyCount === 1 ? 'is' : 'are'} ready.` : 'No AI is ready yet. Sign in to a tool or add a key in AIs.'}
               </p>
               <div className="flex items-center gap-2.5 mt-3.5">
                 <button
@@ -107,10 +89,10 @@ export const DashboardView: React.FC = () => {
                   New Task
                 </button>
                 <button
-                  onClick={() => setActiveView('tasks')}
+                  onClick={() => setActiveView(readyCount ? 'chat' : 'accounts')}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium transition-colors cursor-pointer"
                 >
-                  Preview Route
+                  {readyCount ? 'Chat' : 'Set up an AI'}
                 </button>
               </div>
             </div>
@@ -165,17 +147,17 @@ export const DashboardView: React.FC = () => {
 
       {/* Main 3-Column Bento Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column: Managed AI Agents (7) */}
+        {/* Left Column: Your AIs (7) */}
         <div className="lg:col-span-4 p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[14px] font-semibold">Managed AI Agents ({agents.length})</h3>
+              <h3 className="text-[14px] font-semibold">Your AIs ({agents.length})</h3>
               <button
                 onClick={() => setActiveView('accounts')}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[11px] font-medium cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                Add Agent
+                Set up AIs
               </button>
             </div>
             <div className="space-y-2.5">
@@ -189,7 +171,7 @@ export const DashboardView: React.FC = () => {
             onClick={() => setShowAllAgents((prev) => !prev)}
             className="mt-3 w-full py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            {showAllAgents ? 'Show Compact (4)' : `View All Agents (${agents.length})`}
+            {showAllAgents ? 'Show fewer' : `Show all (${agents.length})`}
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -202,10 +184,10 @@ export const DashboardView: React.FC = () => {
             <div className="grid grid-cols-5 gap-2">
               {[
                 { label: 'Run Task', icon: Play, primary: true, action: () => setActiveView('tasks') },
-                { label: 'Manage Plugins', icon: Plug, action: () => setActiveView('plugins') },
-                { label: 'Manage MCPs', icon: Server, action: () => setActiveView('mcps') },
-                { label: 'View Usage', icon: BarChart3, action: () => setActiveView('history') },
-                { label: 'Settings & Policy', icon: Sliders, action: () => setActiveView('settings') },
+                { label: 'Plugins', icon: Plug, action: () => setActiveView('plugins') },
+                { label: 'MCP Servers', icon: Server, action: () => setActiveView('mcps') },
+                { label: 'History', icon: BarChart3, action: () => setActiveView('history') },
+                { label: 'Settings', icon: Sliders, action: () => setActiveView('settings') },
               ].map((tile) => {
                 const Icon = tile.icon;
                 return (
@@ -249,7 +231,7 @@ export const DashboardView: React.FC = () => {
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
                 <div className="text-[10px] text-[var(--color-text-muted)]">Requests</div>
                 <div className="font-mono text-[13px] font-semibold mt-0.5">{totalRequests}</div>
-                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">{failedRequests ? `${failedRequests} not finished` : 'all finished'}</div>
+                <div className="font-mono text-[10px] text-[var(--color-text-muted)] mt-1">{!totalRequests ? 'none yet' : failedRequests ? `${failedRequests} not finished` : 'all finished'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-subtle)]">
                 <div className="text-[10px] text-[var(--color-text-muted)]">Tokens</div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bold,
   Check,
@@ -35,6 +35,12 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // The browser keeps the keyboard inside, closes it with Escape and gives the focus back.
+  useEffect(() => {
+    if (expanded) dialogRef.current?.showModal();
+  }, [expanded]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(content);
@@ -211,9 +217,14 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
 
   if (expanded) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <dialog
+        ref={dialogRef}
+        aria-label={title}
+        onClose={() => setExpanded(false)}
+        className="m-auto w-full max-w-4xl bg-transparent text-[var(--color-text-primary)] backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      >
         {panelContent}
-      </div>
+      </dialog>
     );
   }
 

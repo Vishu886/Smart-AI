@@ -1,6 +1,9 @@
 import React from 'react';
 import { OrchestratorProvider, useOrchestrator } from './context/OrchestratorContext';
 import { AppShell } from './components/AppShell';
+import { ToolTabs } from './components/ToolTabs';
+import { ScreenGuard } from './components/Trouble';
+import { SetupView } from './views/SetupView';
 import { DashboardView } from './views/DashboardView';
 import { TasksRoutingView } from './views/TasksRoutingView';
 import { AccountsView } from './views/AccountsView';
@@ -21,9 +24,9 @@ const ActiveViewRouter: React.FC = () => {
     case 'accounts':
       return <AccountsView />;
     case 'plugins':
-      return <PluginsView />;
+      return <><ToolTabs /><PluginsView /></>;
     case 'mcps':
-      return <McpServersView />;
+      return <><ToolTabs /><McpServersView /></>;
     case 'chat':
       return <ChatView />;
     case 'history':
@@ -35,12 +38,22 @@ const ActiveViewRouter: React.FC = () => {
   }
 };
 
+const Screens: React.FC = () => {
+  const { activeView, settings } = useOrchestrator();
+  if (!settings.setupDone) return <SetupView />;
+  return (
+    <AppShell>
+      <ScreenGuard key={activeView}>
+        <ActiveViewRouter />
+      </ScreenGuard>
+    </AppShell>
+  );
+};
+
 export function App() {
   return (
     <OrchestratorProvider>
-      <AppShell>
-        <ActiveViewRouter />
-      </AppShell>
+      <Screens />
     </OrchestratorProvider>
   );
 }

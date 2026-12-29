@@ -24,7 +24,7 @@ export const SpecSheetView: React.FC = () => {
       return `Missing \`${binaryName(ag.id)}\` binary in PATH`;
     }
     if (ag.status === 'NEEDS_LOGIN') {
-      return ag.tier === 'PAID' ? 'Missing API key (add in Accounts)' : 'Sign-in required (Accounts)';
+      return ag.tier === 'PAID' ? 'Missing API key (add one in AIs)' : 'Sign-in required (AIs)';
     }
     if (ag.status === 'DISABLED') {
       return ag.enabled ? 'Ollama is not running' : 'Disabled by user';
@@ -38,17 +38,15 @@ export const SpecSheetView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight">
-            Component Spec Sheet & Design Tokens
+            Component sheet
           </h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">
-            Dashboard compact cards, all 5 Agent Card states, @MCP & /Plugin popovers, and W3C DTCG token reference.
+            The building blocks of the app with your own AIs in them. For people who work on Smart AI.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1.5 rounded-full bg-[var(--color-card)] border border-[var(--color-border-hairline)] font-mono text-[11px] text-[var(--color-text-muted)]">
-            WCAG 2.2 AA • 8px Grid • Lucide
-          </span>
-        </div>
+        <button onClick={() => setActiveView('settings')} className="px-3 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer">
+          Back to Settings
+        </button>
       </div>
 
       {/* 01 Tier Meaning & Live Fleet Summary */}
@@ -221,7 +219,7 @@ export const SpecSheetView: React.FC = () => {
               showToast('Copied composed prompt with @MCP / /Plugin tokens');
             }}
             rows={2}
-            placeholder="Type @ for MCPs or / for Plugins, or click items above..."
+            placeholder="Type @ for MCP servers or / for plugins, or click items above..."
           />
         </div>
       </section>

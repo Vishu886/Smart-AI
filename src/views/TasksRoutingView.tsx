@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
-  ChevronDown,
   Copy,
   Eye,
   GitBranch,
@@ -10,6 +9,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
+import { useDraft } from '../context/useDraft';
 import { FolderButton } from '../components/FolderButton';
 import { AutocompleteComposer } from '../components/AutocompleteComposer';
 import { MarkdownResponse } from '../components/MarkdownResponse';
@@ -22,90 +22,21 @@ interface DropdownOption {
 
 const ComposerDropdown: React.FC<{
   label: string;
-  ariaLabel: string;
   value: string;
   options: DropdownOption[];
   onChange: (val: string) => void;
-}> = ({ label, ariaLabel, value, options, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
-  const currentLabel = options.find((o) => o.value === value)?.label ?? value;
-
-  return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border text-[12px] transition-colors cursor-pointer ${
-          open ? 'border-[var(--color-primary)]' : 'border-[var(--color-border-hairline)]'
-        }`}
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="text-[var(--color-text-muted)]">{label}:</span>
-          <span className="font-medium text-[var(--color-text-primary)]">{currentLabel}</span>
-        </span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          aria-label={ariaLabel}
-          className="absolute left-0 bottom-full mb-1.5 min-w-[220px] rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] shadow-2xl py-1.5 z-50"
-        >
-          {options.map((opt) => {
-            const active = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-[12px] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary-secondary)] font-medium'
-                    : 'text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)]'
-                }`}
-              >
-                <span className="truncate">{opt.label}</span>
-                {active && <Check className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary-secondary)]" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
+}> = ({ label, value, options, onChange }) => (
+  <label className="inline-flex items-center gap-1.5 pl-3 rounded-lg bg-[var(--color-elevated)] hover:bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] transition-colors">
+    <span className="text-[var(--color-text-muted)]">{label}:</span>
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="py-2 pr-2 rounded-lg bg-transparent font-medium cursor-pointer">
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  </label>
+);
 
 export const TasksRoutingView: React.FC = () => {
   const {
@@ -122,7 +53,7 @@ export const TasksRoutingView: React.FC = () => {
     showToast,
   } = useOrchestrator();
 
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useDraft('task');
   const [mode, setMode] = useState<string>(MODES[0]);
   const [target, setTarget] = useState('Auto: Best Ready CLI');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -130,9 +61,9 @@ export const TasksRoutingView: React.FC = () => {
   const run = () => assignAndRunTask(prompt, mode, target, activeFolder || 'No folder');
 
   const handleCopy = async (id: string, text: string) => {
-    await navigator.clipboard.writeText(text);
+    if (!(await navigator.clipboard.writeText(text).then(() => true, () => false))) return showToast('The answer could not be copied');
     setCopiedId(id);
-    showToast('Copied step output to clipboard');
+    showToast('Answer copied');
     setTimeout(() => setCopiedId(null), 1500);
   };
 
@@ -140,7 +71,7 @@ export const TasksRoutingView: React.FC = () => {
     <div className="space-y-5">
       {/* Header */}
       <div>
-        <h1 className="text-[20px] font-semibold tracking-tight">Tasks & Routing</h1>
+        <h1 className="text-[20px] font-semibold tracking-tight">Tasks</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">
           Give one AI the work and let another check it, or ask several for their opinion and compare.
         </p>
@@ -152,7 +83,7 @@ export const TasksRoutingView: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-semibold">Task Composer</span>
             <span className="text-[11px] text-[var(--color-text-muted)]">
-              Type <code className="text-[var(--color-primary-secondary)]">@</code> for MCPs/files •{' '}
+              Type <code className="text-[var(--color-primary-secondary)]">@</code> for MCP servers •{' '}
               <code className="text-[var(--color-primary-secondary)]">/</code> for Plugins
             </span>
           </div>
@@ -185,7 +116,6 @@ export const TasksRoutingView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <ComposerDropdown
               label="Mode"
-              ariaLabel="Execution Mode"
               value={mode}
               onChange={setMode}
               options={MODES.map((m) => ({ value: m, label: m }))}
@@ -193,7 +123,6 @@ export const TasksRoutingView: React.FC = () => {
 
             <ComposerDropdown
               label="Target"
-              ariaLabel="Target Agent"
               value={target}
               onChange={setTarget}
               options={[
@@ -314,7 +243,7 @@ export const TasksRoutingView: React.FC = () => {
 
         <div className="p-3.5 rounded-xl bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] font-mono text-[12px] space-y-1.5">
           {traceLogs.length === 0 ? (
-            <div className="text-[var(--color-disabled)]">Waiting for task execution...</div>
+            <div className="text-[var(--color-disabled)]">What happens during a task is written here.</div>
           ) : (
             traceLogs.map((log) => {
             const dotColor =

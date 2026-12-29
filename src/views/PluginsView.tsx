@@ -109,8 +109,8 @@ export const PluginsView: React.FC = () => {
           <h3 className="text-[14px] font-semibold">New Custom Plugin</h3>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">Plugin Name</label>
+            <label className="block">
+              <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">Plugin Name</span>
               <input
                 type="text"
                 value={name}
@@ -118,12 +118,12 @@ export const PluginsView: React.FC = () => {
                 placeholder="Run the tests"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[var(--color-primary)]"
               />
-            </div>
+            </label>
 
-            <div>
-              <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
+            <label className="block">
+              <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">
                 /slash-command Trigger
-              </label>
+              </span>
               <input
                 type="text"
                 value={trigger}
@@ -131,7 +131,7 @@ export const PluginsView: React.FC = () => {
                 placeholder="/tests"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[var(--color-primary-secondary)] focus:border-[var(--color-primary)]"
               />
-            </div>
+            </label>
 
             <div>
               <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">Hook Type</label>
@@ -148,10 +148,10 @@ export const PluginsView: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
+          <label className="block">
+            <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">
               {hookType === 'System Addon' ? 'Text for the AI' : 'Command (one program, no shell)'}. {TYPE_TEXT[hookType]}.
-            </label>
+            </span>
             <input
               type="text"
               value={command}
@@ -159,7 +159,7 @@ export const PluginsView: React.FC = () => {
               placeholder={hookType === 'System Addon' ? 'Explain every change in one sentence.' : 'npm test'}
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
             />
-          </div>
+          </label>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div role="alert" className="text-[12px] text-[var(--color-limit)]">{problem}</div>
@@ -186,6 +186,9 @@ export const PluginsView: React.FC = () => {
       {/* Orchestrator Plugins Grid */}
       <div className="space-y-2.5">
         <h3 className="text-[14px] font-semibold">Your Plugins ({orchestratorPlugins.length})</h3>
+        {orchestratorPlugins.length === 0 && (
+          <p className="p-4 rounded-xl border border-dashed border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)]">None yet. Take a ready-made one from below, or press Add Custom Plugin.</p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {orchestratorPlugins.map((plug) => (
             <div
@@ -240,6 +243,9 @@ export const PluginsView: React.FC = () => {
         <h3 className="text-[14px] font-semibold">
           Plugins of Your AI Tools ({discoveredPlugins.length})
         </h3>
+        {discoveredPlugins.length === 0 && (
+          <p className="p-4 rounded-xl border border-dashed border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)]">None found. Plugins of your AI tools show up here after Sync CLI Plugins.</p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {discoveredPlugins.map((plug) => (
             <div
@@ -311,6 +317,7 @@ export const PluginsView: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredMarketplace.length === 0 && <p className="text-[12px] text-[var(--color-text-muted)] py-3">Nothing fits. Try another word or category.</p>}
           {filteredMarketplace.map((item) => {
             const installed = plugins.some(
               (p) => p.source === 'orchestrator' && p.trigger === item.trigger

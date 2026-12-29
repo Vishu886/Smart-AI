@@ -156,7 +156,7 @@ export function useAccounts(
 
   /* Tools on this computer */
 
-  const syncLocalEnvironment = async () => {
+  const lookForTools = async (): Promise<true | void> => {
     if (isDemo) return showToast('DEMO mode does not look at this computer');
     const scan = await scanLocalEnvironment();
     if (!scan) return showToast('Open the desktop app, or start this page with "npm run dev"');
@@ -186,7 +186,10 @@ export function useAccounts(
     setAccounts((prev) => [...signedIn, ...prev.filter((a) => !isToolSignIn(a))]);
     onScan(scan);
     await refreshUsage();
-    showToast('Looked for your AI tools and sign-ins');
+    return true;
+  };
+  const syncLocalEnvironment = async () => {
+    if (await lookForTools()) showToast('Looked for your AI tools and sign-ins');
   };
 
   const testOllama = async (url: string) => {
@@ -276,7 +279,7 @@ export function useAccounts(
   }, []);
   // Also when DEMO mode ends: until then nothing was looked at.
   useEffect(() => {
-    if (!isDemo) syncLocalEnvironment();
+    if (!isDemo) lookForTools();
   }, [isDemo]);
 
   return {

@@ -324,7 +324,7 @@ function createBridge({
       else if (provider && p.servers.length) res = { ok: false, reason: 'mcp', error: 'MCP servers only work with the installed tools, not with an API key or Ollama' };
       else if (provider) res = await runApi(p, run, provider, key, emit);
       else if (ADAPTERS[p.agentId]) res = await runTool(p, run, ADAPTERS[p.agentId], emit);
-      else res = { ok: false, reason: 'login', error: `Add an API key for ${p.agentId} in Agents & Accounts.` };
+      else res = { ok: false, reason: 'login', error: `Add an API key for ${p.agentId} in AIs.` };
     } catch (err) {
       res = { ok: false, reason: err.reason || reasonFor(err.message), error: err.message };
     } finally {
@@ -395,7 +395,7 @@ function createBridge({
         const server = await mcp.prepare(spec, { cwd: folder.path, signal: control.signal });
         const tools = server.tools.filter((t) => (p.mayEdit || spec.allTools || t.readOnly) && /^[\w./-]+$/.test(t.name)).map((t) => t.name);
         if (!tools.length) {
-          throw Object.assign(new Error(server.tools.length ? 'None of its tools is marked as only reading, and AI tools may not change anything now. Allow all its tools in MCPs if you trust it.' : 'It has no tools'), { reason: 'mcp' });
+          throw Object.assign(new Error(server.tools.length ? 'None of its tools is marked as only reading, and AI tools may not change anything now. Allow all its tools in Tools if you trust it.' : 'It has no tools'), { reason: 'mcp' });
         }
         servers.push({ ...server, key: spec.key, own, name: own ? spec.from.key : `smart-ai-${spec.key}`, tools });
         emit({ type: 'tool', kind: 'command', status: 'done', stepId: `mcp-${spec.key}`, label: `Connecting @${spec.key}`, detail: `Tools it may use: ${tools.join(', ')}` });

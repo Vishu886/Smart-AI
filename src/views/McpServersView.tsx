@@ -192,8 +192,8 @@ export const McpServersView: React.FC = () => {
           <h3 className="text-[14px] font-semibold">Register MCP Server</h3>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">Server Name</label>
+            <label className="block">
+              <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">Server Name</span>
               <input
                 type="text"
                 value={name}
@@ -201,12 +201,12 @@ export const McpServersView: React.FC = () => {
                 placeholder="Workspace files"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px] focus:border-[var(--color-primary)]"
               />
-            </div>
+            </label>
 
-            <div>
-              <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
+            <label className="block">
+              <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">
                 @mention Trigger
-              </label>
+              </span>
               <input
                 type="text"
                 value={trigger}
@@ -214,7 +214,7 @@ export const McpServersView: React.FC = () => {
                 placeholder="@files"
                 className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] text-[var(--color-primary-secondary)] focus:border-[var(--color-primary)]"
               />
-            </div>
+            </label>
 
             <div>
               <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">Transport</label>
@@ -237,10 +237,10 @@ export const McpServersView: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] text-[var(--color-text-muted)] mb-1">
+          <label className="block">
+            <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">
               {transport === 'http' ? 'Address' : 'Command (one program, no shell)'}
-            </label>
+            </span>
             <input
               type="text"
               value={commandOrUrl}
@@ -248,7 +248,7 @@ export const McpServersView: React.FC = () => {
               placeholder={transport === 'http' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-filesystem .'}
               className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] font-mono text-[12px] focus:border-[var(--color-primary)]"
             />
-          </div>
+          </label>
 
           <div>
             <label className="block text-[11px] text-[var(--color-text-muted)] mb-1" htmlFor="mcp-values">
@@ -318,6 +318,9 @@ export const McpServersView: React.FC = () => {
         <h3 className="text-[14px] font-semibold">
           Your MCP Servers ({orchestratorMcps.length})
         </h3>
+        {orchestratorMcps.length === 0 && (
+          <p className="p-4 rounded-xl border border-dashed border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)]">{filter === 'all' || filter === 'orchestrator' ? 'None yet. A server gives the AIs more to work with, for example your files or a database. Press Add MCP Server.' : 'Not shown with this filter.'}</p>
+        )}
         <div className="space-y-3">{orchestratorMcps.map((m) => <ServerRow key={m.id} mcp={m} />)}</div>
       </div>
 
@@ -326,6 +329,9 @@ export const McpServersView: React.FC = () => {
         <h3 className="text-[14px] font-semibold">
           Found in Your AI Tools ({discoveredMcps.length})
         </h3>
+        {discoveredMcps.length === 0 && (
+          <p className="p-4 rounded-xl border border-dashed border-[var(--color-border-hairline)] text-[12px] text-[var(--color-text-muted)]">None found. Servers that you set up in Claude, Gemini or Antigravity show up here after Sync from CLIs.</p>
+        )}
         <div className="space-y-3">{discoveredMcps.map((m) => <ServerRow key={m.id} mcp={m} />)}</div>
       </div>
     </div>

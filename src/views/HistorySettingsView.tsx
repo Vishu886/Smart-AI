@@ -1,5 +1,6 @@
 import React from 'react';
-import { Clock, Cpu, ShieldCheck } from 'lucide-react';
+import { Clock, Cpu, LayoutGrid, ShieldCheck, UserRound } from 'lucide-react';
+import { AppearanceCard } from '../components/AppearanceCard';
 import { TaskStatusIcon } from '../components/TaskStatusIcon';
 import { POLICIES } from '../core/routing';
 import { ago } from '../core/usage';
@@ -12,21 +13,33 @@ export const HistoryView: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[20px] font-semibold tracking-tight">Execution History</h1>
+        <h1 className="text-[20px] font-semibold tracking-tight">History</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">
-          The last 200 tasks. Click one to see its plan, log and answers again.
+          The last 200 tasks. Open one to see its plan, log and answers again.
         </p>
       </div>
 
       <div className="space-y-3">
+        {tasks.length === 0 && (
+          <div className="p-8 rounded-xl border border-dashed border-[var(--color-border-hairline)] text-center space-y-3">
+            <p className="text-[13px]">Nothing has run yet.</p>
+            <p className="text-[12px] text-[var(--color-text-muted)]">Tasks show up here with their plan and answers. Chats are in the list on the left.</p>
+            <button
+              onClick={() => setActiveView('tasks')}
+              className="px-4 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer"
+            >
+              Start a task
+            </button>
+          </div>
+        )}
         {tasks.map((task) => (
-          <div
+          <button
             key={task.id}
             onClick={() => {
               openTask(task.id);
               setActiveView('tasks');
             }}
-            className="p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] hover:border-[var(--color-primary)]/60 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="w-full text-left p-4 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] hover:border-[var(--color-primary)]/60 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
@@ -50,7 +63,7 @@ export const HistoryView: React.FC = () => {
                 {ago(task.at)}
               </span>
             </div>
-          </div>
+          </button>
         ))}
       </div>
     </div>
@@ -91,15 +104,53 @@ const Switch: React.FC<{ label: string; hint: string; checked: boolean; onChange
   </label>
 );
 
+const choice = (on: boolean) =>
+  `px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
+    on
+      ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary-secondary)]'
+      : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] border-[var(--color-border-hairline)]'
+  }`;
+
 export const SettingsView: React.FC = () => {
-  const { appMode, setAppMode, settings, updateSettings } = useOrchestrator();
+  const { appMode, setAppMode, settings, updateSettings, setUserName, theme, setTheme, setActiveView } = useOrchestrator();
   const set = <K extends keyof Settings>(name: K) => (value: Settings[K]) => updateSettings({ [name]: value });
 
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
-        <h1 className="text-[20px] font-semibold tracking-tight">Settings & Policy</h1>
+        <h1 className="text-[20px] font-semibold tracking-tight">Settings</h1>
         <p className="text-[12px] text-[var(--color-text-muted)]">Changes apply at once and are saved by themselves.</p>
+      </div>
+
+      <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
+        <h3 className="text-[14px] font-semibold flex items-center gap-2">
+          <UserRound className="w-4 h-4 text-[var(--color-primary-secondary)]" />
+          You & the look
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">Your name</span>
+            <input
+              key={settings.userName}
+              defaultValue={settings.userName}
+              maxLength={40}
+              placeholder="What the AIs should call you"
+              onBlur={(e) => setUserName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--color-input)] border border-[var(--color-border-hairline)] text-[12px]"
+            />
+          </label>
+          <div>
+            <span className="block text-[11px] text-[var(--color-text-muted)] mb-1">Theme</span>
+            <div className="flex gap-2">
+              {(['dark', 'light'] as const).map((t) => (
+                <button key={t} onClick={() => setTheme(t)} aria-pressed={theme === t} className={`${choice(theme === t)} flex-1 capitalize`}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="p-5 rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] space-y-4">
@@ -165,16 +216,25 @@ export const SettingsView: React.FC = () => {
             <button
               key={mode}
               onClick={() => setAppMode(mode)}
-              className={`px-3.5 py-2 rounded-lg text-[12px] font-medium border cursor-pointer ${
-                appMode === mode
-                  ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary-secondary)]'
-                  : 'bg-[var(--color-elevated)] text-[var(--color-text-muted)] border-[var(--color-border-hairline)]'
-              }`}
+              aria-pressed={appMode === mode}
+              className={choice(appMode === mode)}
             >
               {mode === 'LIVE' ? 'LIVE (your AIs)' : 'DEMO (nothing is sent)'}
             </button>
           ))}
         </div>
+      </div>
+
+      <AppearanceCard />
+
+      <div className="flex flex-wrap gap-2.5">
+        <button onClick={() => updateSettings({ setupDone: false })} className={choice(false)}>
+          Show the first-run page again
+        </button>
+        <button onClick={() => setActiveView('spec')} className={`${choice(false)} inline-flex items-center gap-1.5`}>
+          <LayoutGrid className="w-3.5 h-3.5" />
+          Component sheet for developers
+        </button>
       </div>
     </div>
   );

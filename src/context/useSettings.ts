@@ -7,7 +7,6 @@ import { setDemo } from '../utils/realBridge';
 export function useSettings(initial: Settings, showToast: (msg: string) => void) {
   const [settings, setSettings] = useState(initial);
   const [activeView, setActiveView] = useState<NavView>('dashboard');
-  const [searchQuery, setSearchQuery] = useState('');
 
   const update = (patch: Partial<Settings>) => setSettings((prev) => ({ ...prev, ...patch }));
 
@@ -27,8 +26,6 @@ export function useSettings(initial: Settings, showToast: (msg: string) => void)
     setMode,
     activeView,
     setActiveView,
-    searchQuery,
-    setSearchQuery,
     setUserName: (name: string) => {
       const userName = name.trim();
       if (userName === settings.userName) return;

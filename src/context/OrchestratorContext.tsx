@@ -3,6 +3,7 @@ import { HANDOVER_COPY_PROMPT, buildHandoverMarkdown, detectQuotaAlerts } from '
 import { SavedState, VERSION, agentPrefs } from '../core/savedState';
 import { AppMode, RoutingPolicy } from '../types/orchestrator';
 import { LoadedState, loadState, saveHandoverToDisk, setDemo, storeState } from '../utils/realBridge';
+import { Trouble } from '../components/Trouble';
 import { useAccounts } from './useAccounts';
 import { useChat } from './useChat';
 import { useExtensions } from './useExtensions';
@@ -20,18 +21,16 @@ function useToast() {
 }
 
 /** Writes the state a moment after the last change, and at once when the window closes. */
-function useAutoSave(state: SavedState, showToast: (msg: string) => void) {
+function useAutoSave(state: SavedState) {
   const waiting = useRef<SavedState | null>(null);
-  const lastError = useRef<string | undefined>(undefined);
+  const [saveProblem, setSaveProblem] = useState<string>();
   const latest = useRef(state);
   latest.current = state;
-  const save = async (next = waiting.current): Promise<boolean> => {
+  const save = async (next = waiting.current) => {
     waiting.current = null;
-    if (!next) return true;
+    if (!next) return;
     const { ok, error } = await storeState(next).catch((err: Error) => ({ ok: false, error: err.message }));
-    if (!ok && error !== lastError.current) showToast(`Not saved: ${error}`);
-    lastError.current = ok ? undefined : error;
-    return ok;
+    setSaveProblem(ok ? undefined : (error ?? 'the reason is not known'));
   };
   useEffect(() => {
     waiting.current = state;
@@ -43,10 +42,7 @@ function useAutoSave(state: SavedState, showToast: (msg: string) => void) {
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, []);
-  return async () => {
-    lastError.current = undefined;
-    if (await save(latest.current)) showToast('Saved. Changes are also saved by themselves.');
-  };
+  return { saveProblem, saveNow: () => save(latest.current) };
 }
 
 /** Puts the five parts together. The screens only know useOrchestrator(). */
@@ -80,7 +76,7 @@ function useEverything({ state: initial, problem }: LoadedState) {
     }),
     [settings, rawAgents, accounts, mcps, plugins, chat.chatThreads, chat.activeChatId, chat.pinnedProjects, tasks.tasks, runner.runs]
   );
-  const saveNow = useAutoSave(saved, showToast);
+  const { saveProblem, saveNow } = useAutoSave(saved);
 
   const quotaAlerts = useMemo(() => detectQuotaAlerts(agents), [agents]);
 
@@ -115,6 +111,8 @@ function useEverything({ state: initial, problem }: LoadedState) {
     settings,
     updateSettings: update,
     saveNow,
+    /** Why the last changes are not saved. It stays until saving works again. */
+    saveProblem,
     userName: settings.userName,
     activeFolder: settings.folder,
     setActiveFolder: (folder: string) => update({ folder }),
@@ -125,6 +123,7 @@ function useEverything({ state: initial, problem }: LoadedState) {
       else setMode(mode);
     },
     theme: settings.theme,
+    setTheme: (theme: SavedState['settings']['theme']) => update({ theme }),
     toggleTheme: () => update({ theme: settings.theme === 'dark' ? 'light' : 'dark' }),
     routingPolicy: settings.policy,
     setRoutingPolicy: (policy: RoutingPolicy) => update({ policy }),
@@ -166,16 +165,29 @@ const Loaded: React.FC<{ loaded: LoadedState; children: React.ReactNode }> = ({ 
 
 let loading: Promise<LoadedState> | null = null;
 
-/** Nothing is shown, and nothing can be saved, before the saved state is there. */
+/**
+ * Nothing can be saved before the saved state is there. When it cannot be loaded the app does not start with an empty
+ * one, because that would be saved over the real chats.
+ */
 export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [loaded, setLoaded] = useState<LoadedState | null>(null);
-  useEffect(() => {
+  const [error, setError] = useState<string>();
+  const load = () => {
+    setError(undefined);
     loading ??= loadState();
-    loading.then((res) => {
-      setDemo(res.state.settings.mode === 'DEMO');
-      setLoaded(res);
-    });
-  }, []);
+    loading.then(
+      (res) => {
+        setDemo(res.state.settings.mode === 'DEMO');
+        setLoaded(res);
+      },
+      (err: Error) => {
+        loading = null;
+        setError(err?.message || String(err));
+      }
+    );
+  };
+  useEffect(load, []);
+  if (error !== undefined) return <Trouble title="Your saved chats and settings could not be loaded" text="Nothing was changed or deleted." detail={error} onRetry={load} />;
   return loaded && <Loaded loaded={loaded}>{children}</Loaded>;
 };
 

@@ -11,11 +11,11 @@ import {
   RefreshCw,
   Sparkles,
   Square,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useOrchestrator } from '../context/OrchestratorContext';
-import { AutocompleteComposer, HighlightedTokens } from '../components/AutocompleteComposer';
+import { useDraft } from '../context/useDraft';
+import { AutocompleteComposer, ComposerHandle, HighlightedTokens } from '../components/AutocompleteComposer';
 import { FolderButton } from '../components/FolderButton';
 import { AgentActivityFeed } from '../components/AgentActivityFeed';
 import { CodeBlockPanel } from '../components/CodeBlockPanel';
@@ -25,25 +25,40 @@ import { classifyPromptTier } from '../core/routingProtocol';
 import { quotaText } from '../core/routing';
 import { greeting, runsIn, tokensOf, until } from '../core/usage';
 
+/** Enter alone makes a new line */
+const SEND_KEY = /Mac/.test(navigator.platform) ? '⌘ Enter sends' : 'Ctrl Enter sends';
+
+const STARTERS = {
+  Write: 'Write a short text about ',
+  Learn: 'Explain to me, step by step, ',
+  Code: 'Look at the project folder and tell me what it does',
+  Plan: 'Make a plan for ',
+};
+
 export const ChatView: React.FC = () => {
   const {
     userName,
     activeFolder,
     setActiveFolder,
     agents,
+    mcps,
     runs,
     stopChat,
     regenerateAnswer,
     pinProject,
     chatThreads,
     activeChatId,
+    setActiveChatId,
+    createNewChat,
+    setActiveView,
     sendChatMessage,
     liveChatStatus,
     showToast,
   } = useOrchestrator();
 
   const activeThread = chatThreads.find((t) => t.id === activeChatId) ?? null;
-  const [composerText, setComposerText] = useState('');
+  const [composerText, setComposerText] = useDraft('chat');
+  const composer = React.useRef<ComposerHandle>(null);
   const [folderExpanded, setFolderExpanded] = useState(true);
   const folderPath = activeFolder;
   const setFolderPath = setActiveFolder;
@@ -105,8 +120,26 @@ export const ChatView: React.FC = () => {
 
   return (
     <div className="flex-1 flex min-h-0 w-full text-[13px]">
-      {/* Center Stage (New Chat & History live in the main left sidebar under Spec & Tokens) */}
+      {/* Center Stage (New Chat & History live in the left sidebar, and in this row where that has no room) */}
       <section className="flex-1 flex flex-col min-w-0 bg-[var(--color-canvas)]">
+        <div className="lg:hidden flex items-center gap-2 p-3 border-b border-[var(--color-border-subtle)]">
+          <select
+            aria-label="Chat"
+            value={activeChatId ?? ''}
+            onChange={(e) => setActiveChatId(e.target.value)}
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px]"
+          >
+            {chatThreads.length === 0 && <option value="">No chats yet</option>}
+            {chatThreads.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </select>
+          <button onClick={createNewChat} className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[12px] font-medium cursor-pointer">
+            New Chat
+          </button>
+        </div>
         <div
           ref={scroller}
           onScroll={({ currentTarget: el }) => (following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80)}
@@ -125,7 +158,7 @@ export const ChatView: React.FC = () => {
               <div>
                 <h1 className="text-[26px] font-semibold tracking-tight flex items-center justify-center gap-2">
                   <Sparkles className="w-6 h-6 text-[var(--color-primary-secondary)]" />
-                  {greeting()}, {userName}.
+                  {greeting()}{userName && `, ${userName}`}.
                 </h1>
                 <p className="text-[13px] text-[var(--color-text-muted)] mt-1">
                   Ask, plan, build, or route multi-step tasks across your AI agents.
@@ -133,18 +166,28 @@ export const ChatView: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-2">
-                {['Write', 'Learn', 'Code', 'Agent Plan'].map((intent) => (
+                {Object.entries(STARTERS).map(([intent, text]) => (
                   <button
                     key={intent}
-                    onClick={() =>
-                      setComposerText(`${intent}: Analyze @filesystem and prepare an execution plan`)
-                    }
+                    onClick={() => {
+                      setComposerText(text);
+                      composer.current?.focus();
+                    }}
                     className="px-3.5 py-1.5 rounded-full bg-[var(--color-card)] hover:bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] text-[12px] cursor-pointer"
                   >
                     {intent}
                   </button>
                 ))}
               </div>
+
+              {readyCount === 0 && (
+                <div role="status" className="p-3.5 rounded-xl bg-[var(--color-cooldown-bg)] border border-[var(--color-cooldown)]/40 text-[12px] flex flex-wrap items-center justify-center gap-3">
+                  <span>No AI is ready yet, so nothing can be sent.</span>
+                  <button onClick={() => setActiveView('accounts')} className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium cursor-pointer">
+                    Set up an AI
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             /* Active Conversation */
@@ -371,19 +414,21 @@ export const ChatView: React.FC = () => {
             )}
 
             <AutocompleteComposer
+              ref={composer}
               value={composerText}
               onChange={setComposerText}
               onSubmit={handleSend}
-              placeholder="How can I help you today? (Type @ for MCPs, / for Plugins)"
+              placeholder="How can I help you today? (Type @ for MCP servers, / for plugins)"
               rows={2}
             />
 
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setComposerText((prev) => `${prev} @filesystem `)}
+                  onClick={() => (mcps.some((m) => m.enabled) ? composer.current?.chooseServer() : showToast('No MCP server is switched on. Add one in Tools.'))}
                   className="w-8 h-8 rounded-lg bg-[var(--color-elevated)] border border-[var(--color-border-hairline)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                  aria-label="Attach context"
+                  title="Use an MCP server"
+                  aria-label="Use an MCP server"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -426,6 +471,7 @@ export const ChatView: React.FC = () => {
                     </span>
                   </>
                 )}
+                <span className="hidden sm:inline font-mono text-[10px] text-[var(--color-text-muted)]">{SEND_KEY}</span>
                 {liveChatStatus ? (
                   <button
                     onClick={stopChat}
@@ -485,7 +531,7 @@ export const ChatView: React.FC = () => {
                     <div className="text-[13px] font-semibold truncate">{ag.name}</div>
                     <div className={`font-mono text-[11px] ${statusColor}`}>{statusLabel}</div>
                   </div>
-                  <div className="font-mono text-[12px] text-[var(--color-text-muted)] shrink-0">
+                  <div className="font-mono text-[11px] text-right text-[var(--color-text-muted)] max-w-[88px]">
                     {rightMetric}
                   </div>
                 </div>

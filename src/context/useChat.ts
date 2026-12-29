@@ -12,13 +12,13 @@ import type { Runner } from './useRunner';
 
 const NEXT_STEP: Record<FailReason, string> = {
   limit: 'No other AI could take over. Try again later, or set up another one.',
-  login: 'Sign in again, or add an API key, in **Agents & Accounts**.',
+  login: 'Sign in again, or add an API key, in **AIs**.',
   timeout: 'You can send it again, or allow more time in **Settings**. Nothing was repeated automatically.',
   stopped: '',
-  missing: 'Install the tool, then press **Sync Real CLIs** in **Agents & Accounts**.',
+  missing: 'Install the tool, then press **Sync Real CLIs** in **AIs**.',
   folder: 'Choose the project folder again.',
   trust: 'Send it again and allow the folder when asked. With `npm run dev`, set `SMART_AI_TRUST_GEMINI=1` for folders you trust.',
-  mcp: 'Nothing was sent. **Check** the server in **MCPs**.',
+  mcp: 'Nothing was sent. **Check** the server in **Tools**.',
   approval: 'Nothing was sent.',
   refused: 'Nothing was sent.',
   other: '',
@@ -172,6 +172,9 @@ export function useChat(
       ask({ ...active, messages: active.messages.slice(0, at), session: undefined }, active.messages[at].content, routeMode);
     },
     createNewChat: () => {
+      // One empty chat is enough
+      const empty = chatThreads.find((t) => !t.messages.length && t.id !== live?.threadId);
+      if (empty) return setActiveChatId(empty.id);
       const thread = newThread('New Chat', settings.folder);
       setThreads((prev) => [thread, ...prev]);
       setActiveChatId(thread.id);

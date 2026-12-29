@@ -102,7 +102,7 @@ export const AccountsView: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-tight">Agents & Accounts</h1>
+          <h1 className="text-[20px] font-semibold tracking-tight">AIs</h1>
           <p className="text-[12px] text-[var(--color-text-muted)]">Choose the account and the model each AI works with.</p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">

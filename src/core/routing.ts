@@ -128,11 +128,11 @@ export function pickAgent(input: RouteInput, target = 'Auto'): Pick | { problem:
     const agent = agents.find((a) => a.id === target);
     if (!agent) return { problem: `${target} does not exist` };
     if (isLimited(agent, now)) return { problem: `${agent.id} is waiting for its limit. Choose another AI, or Auto.` };
-    if (!isUsable(agent, now)) return { problem: `${agent.id} is not ready. Set it up in Agents & Accounts, or choose Auto.` };
+    if (!isUsable(agent, now)) return { problem: `${agent.id} is not ready. Set it up in AIs, or choose Auto.` };
     const account = accountFor(agent, accounts);
     if (!canDo({ agent, account }, input.needs)) {
       const { agents: able, what } = input.needs!;
-      return { problem: able.includes(agent.id) ? `${agent.id} uses an API key now, and ${what} only works with its own sign-in.` : `${agent.id} cannot use ${what}. ${able.length ? `Choose ${able.join(' or ')}, or change it in MCPs.` : 'No AI can use all of them together. See MCPs.'}` };
+      return { problem: able.includes(agent.id) ? `${agent.id} uses an API key now, and ${what} only works with its own sign-in.` : `${agent.id} cannot use ${what}. ${able.length ? `Choose ${able.join(' or ')}, or change it in Tools.` : 'No AI can use all of them together. See Tools.'}` };
     }
     return { agent, account, paid: agent.tier === 'PAID' || Boolean(account), reason: 'You chose it' };
   }
@@ -140,7 +140,7 @@ export function pickAgent(input: RouteInput, target = 'Auto'): Pick | { problem:
   if (best) return best;
   if (input.needs && rankAgents({ ...input, needs: undefined }).length) {
     const { agents: able, what } = input.needs;
-    return { problem: able.length ? `${what} works with ${able.join(' or ')}, and none of those is ready.` : `No AI can use ${what}. See MCPs.` };
+    return { problem: able.length ? `${what} works with ${able.join(' or ')}, and none of those is ready.` : `No AI can use ${what}. See Tools.` };
   }
   if (agents.some((a) => a.enabled && a.status === 'READY' && isLimited(a, now))) {
     return { problem: 'Every AI that may be used is waiting for its limit.' };
@@ -149,6 +149,6 @@ export function pickAgent(input: RouteInput, target = 'Auto'): Pick | { problem:
     problem:
       input.policy === 'Strict Local / CLI Only' && rankAgents({ ...input, policy: POLICIES[0] }).length
         ? 'Only a paid key is ready, and the policy "Strict Local / CLI Only" does not use those.'
-        : 'No AI is ready. Sign in to a tool or add a key in Agents & Accounts.',
+        : 'No AI is ready. Sign in to a tool or add a key in AIs.',
   };
 }

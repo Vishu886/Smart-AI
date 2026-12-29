@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useOrchestrator } from '../context/OrchestratorContext';
 import { isOurs, tokensIn } from '../core/extensions';
 
@@ -8,6 +8,13 @@ interface AutocompleteComposerProps {
   onSubmit?: () => void;
   placeholder?: string;
   rows?: number;
+  ref?: React.Ref<ComposerHandle>;
+}
+
+export interface ComposerHandle {
+  focus: () => void;
+  /** Puts an @ at the end and shows the servers to choose from */
+  chooseServer: () => void;
 }
 
 export const HighlightedTokens: React.FC<{ text: string }> = ({ text }) => {
@@ -38,9 +45,11 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
   value,
   onChange,
   onSubmit,
-  placeholder = 'Type @ for MCPs, / for Plugins...',
+  placeholder = 'Type @ for MCP servers, / for plugins...',
   rows = 3,
+  ref,
 }) => {
+  const listId = useId();
   const { mcps, plugins } = useOrchestrator();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -75,11 +84,21 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
     setSelectedIndex(0);
   }, [triggerType, query]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextVal = e.target.value;
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+    chooseServer: () => {
+      const next = value && !/\s$/.test(value) ? `${value} @` : `${value}@`;
+      change(next, next.length);
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(next.length, next.length);
+      });
+    },
+  }));
+
+  const change = (nextVal: string, cursor: number) => {
     onChange(nextVal);
 
-    const cursor = e.target.selectionStart ?? nextVal.length;
     const textBeforeCursor = nextVal.slice(0, cursor);
     const match = textBeforeCursor.match(/(?:^|\s)([@/])([a-zA-Z0-9_-]*)$/);
 
@@ -143,13 +162,21 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
     return tokensIn(value).filter((t) => known.has(t));
   }, [value, mcps, plugins]);
 
+  const open = Boolean(triggerType) && items.length > 0;
+
   return (
     <div className="relative">
       <textarea
         ref={textareaRef}
         rows={rows}
         value={value}
-        onChange={handleChange}
+        onChange={(e) => change(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-label={placeholder}
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open ? `${listId}-${selectedIndex}` : undefined}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className="w-full rounded-xl bg-[var(--color-input)] border border-[var(--color-border-hairline)] focus:border-[var(--color-primary)] px-3.5 py-2.5 text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] resize-none"
@@ -171,20 +198,24 @@ export const AutocompleteComposer: React.FC<AutocompleteComposerProps> = ({
       )}
 
       {/* Autocomplete Popover */}
-      {triggerType && items.length > 0 && (
+      {open && (
         <div className="absolute left-0 right-0 bottom-full mb-2 z-50 rounded-xl bg-[var(--color-sidebar)] border border-[var(--color-primary)]/60 shadow-2xl overflow-hidden">
           <div className="px-3 py-1.5 border-b border-[var(--color-border-subtle)] flex items-center justify-between text-[11px] text-[var(--color-text-muted)]">
             <span className="font-semibold tracking-wide uppercase">
-              {triggerType === '@' ? 'MCP SERVERS (@)' : 'PLUGINS & WORKFLOWS (/)'}
+              {triggerType === '@' ? 'MCP servers' : 'Plugins'}
             </span>
             <span className="font-mono text-[var(--color-primary-secondary)]">
-              {triggerType === '@' ? 'Tab to insert' : 'Enter to attach'}
+              Enter to insert
             </span>
           </div>
-          <div className="max-h-52 overflow-y-auto p-1">
+          <div id={listId} role="listbox" className="max-h-52 overflow-y-auto p-1">
             {items.map((item, idx) => (
               <button
                 key={item.id}
+                id={`${listId}-${idx}`}
+                role="option"
+                aria-selected={idx === selectedIndex}
+                tabIndex={-1}
                 type="button"
                 onMouseDown={(e) => {
                   e.preventDefault();
