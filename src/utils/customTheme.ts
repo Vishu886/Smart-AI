@@ -116,7 +116,7 @@ function store(name: string, value: unknown) {
 
 export function applyCustomTypography(typo: CustomTypography) {
   const option = FONT_FAMILY_OPTIONS.find((o) => o.value === typo.fontFamily) ?? FONT_FAMILY_OPTIONS[0];
-  document.body.style.fontFamily = option.stack;
+  document.documentElement.style.setProperty('--font-sans', option.stack);
   // Every text has its own size, so the whole page grows with it.
   document.documentElement.style.setProperty('--zoom', String(typo.fontSizePx / DEFAULT_TYPOGRAPHY.fontSizePx));
   store(TYPO_KEY, typo);

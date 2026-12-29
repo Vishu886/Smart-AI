@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { HANDOVER_COPY_PROMPT, buildHandoverMarkdown, detectQuotaAlerts } from '../core/routingProtocol';
 import { SavedState, VERSION, agentPrefs } from '../core/savedState';
 import { AppMode, RoutingPolicy } from '../types/orchestrator';
-import { LoadedState, loadState, saveHandoverToDisk, setDemo, storeState } from '../utils/realBridge';
+import { LoadedState, canStore, loadState, saveHandoverToDisk, setDemo, storeState } from '../utils/realBridge';
 import { Trouble } from '../components/Trouble';
 import { useAccounts } from './useAccounts';
 import { useChat } from './useChat';
@@ -28,7 +28,7 @@ function useAutoSave(state: SavedState) {
   latest.current = state;
   const save = async (next = waiting.current) => {
     waiting.current = null;
-    if (!next) return;
+    if (!next || !canStore()) return;
     const { ok, error } = await storeState(next).catch((err: Error) => ({ ok: false, error: err.message }));
     setSaveProblem(ok ? undefined : (error ?? 'the reason is not known'));
   };

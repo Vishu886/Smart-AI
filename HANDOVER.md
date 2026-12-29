@@ -52,8 +52,8 @@ The plan and Stages 1 to 3 are on GitHub in that branch; `main` is still version
 - **Fonts** (Inter, JetBrains Mono, both OFL) come with the app from the `@fontsource-variable` packages. Their licenses are in `public/licenses` and must stay there. Nothing is loaded from the internet. The text size in Settings now changes the whole page.
 - **Keyboard:** a visible focus, Ctrl K (search), Ctrl N (new chat, desktop app only, because browsers keep it), Ctrl Enter (send), and the lists, history and dialogs. Every field has a name for screen readers.
 - **Search** (`src/core/search.ts`) finds chats, tasks, AIs, servers and plugins.
-- **Errors:** when the saved state cannot be loaded the app shows that and does not start, so an empty state can never be saved over the real one. When saving fails it stays on the screen with a button to try again. A screen that breaks does not take the others with it.
-- Text that was typed but not sent survives a look at another screen. Deleting a chat asks first.
+- **Errors:** when the saved state cannot be loaded the app shows that and does not start, so an empty state can never be saved over the real one. A file that another program holds is no longer taken for a damaged one. When saving fails it stays on the screen with a button to try again. A screen that breaks does not take the others with it.
+- Text that was typed but not sent survives a look at another screen. Deleting a chat takes a second press.
 
 ### Tests
 `npm test`. The tools in `tests/standIn.ts` are stand-ins: **never let a test start a real AI tool or read the real home folder.**

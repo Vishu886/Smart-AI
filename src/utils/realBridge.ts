@@ -394,23 +394,27 @@ export interface LoadedState {
 }
 
 let mayStore = true;
+/** false while the saved state belongs to a newer version. A notice says so, and trying again would not help. */
+export const canStore = () => mayStore;
 
 /** In the desktop app the state is a file, in the browser an entry in its storage. */
 export async function loadState(): Promise<LoadedState> {
   const found: { state?: unknown; oldUserName?: string; problem?: string; error?: string; locked?: boolean } = window.smartAi
     ? await window.smartAi.loadDiskState()
     : loadFromStorage(localStorage);
-  // When reading went wrong nothing may be written, or an empty state would replace the real one.
-  if (found.error || found.locked) mayStore = false;
-  const problem = found.problem ?? found.error;
+  // The app must not start with an empty state then, because that would be saved over the real one.
+  if (found.error) throw new Error(found.error);
+  // The notice says why. Nothing is written until the app is updated.
+  if (found.locked) mayStore = false;
+  const { problem } = found;
   if (found.state) return { state: cleanState(found.state), problem };
-  const state = found.problem || found.error ? cleanState(null) : fromVersion1(localStorage, found.oldUserName);
+  const state = problem ? cleanState(null) : fromVersion1(localStorage, found.oldUserName);
   if (!problem && (await storeState(state)).ok) eraseVersion1(localStorage);
   return { state, problem };
 }
 
 export async function storeState(state: SavedState): Promise<Answer> {
-  if (!mayStore) return { ok: false, error: 'Nothing is saved, because the saved chats could not be read' };
+  if (!mayStore) return { ok: false, error: 'The saved chats belong to a newer version' };
   if (window.smartAi) return window.smartAi.saveDiskState(state);
   try {
     localStorage.setItem(STATE_ENTRY, JSON.stringify(state));

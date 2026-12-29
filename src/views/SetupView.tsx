@@ -20,11 +20,12 @@ const STATE: Record<AgentStatus, string> = {
 /** The first start: one page, everything on it can be left out. It starts no AI. */
 export const SetupView: React.FC = () => {
   const { settings, updateSettings, setActiveView, setAppMode, agents, signIn, syncLocalEnvironment, activeFolder, toast } = useOrchestrator();
+  const isDemo = settings.mode === 'DEMO';
   const [name, setName] = useState(settings.userName);
 
   const finish = (view: NavView, demo = false) => {
     updateSettings({ userName: name.trim(), setupDone: true });
-    if (demo) setAppMode('DEMO');
+    setAppMode(demo ? 'DEMO' : 'LIVE');
     setActiveView(view);
   };
 
@@ -72,13 +73,16 @@ export const SetupView: React.FC = () => {
               <Bot className="w-4 h-4 text-[var(--color-primary-secondary)]" />
               AIs on this computer
             </h2>
-            <button type="button" onClick={syncLocalEnvironment} className={BUTTON}>
-              <RefreshCw className="w-3.5 h-3.5" />
-              Look again
-            </button>
+            {!isDemo && (
+              <button type="button" onClick={syncLocalEnvironment} className={BUTTON}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Look again
+              </button>
+            )}
           </div>
           <ul className="divide-y divide-[var(--color-border-subtle)]">
-            {shown.map((a) => (
+            {isDemo && <li className="py-2 text-[12px] text-[var(--color-text-muted)]">DEMO is on, so nothing was looked at. Start turns it off.</li>}
+            {!isDemo && shown.map((a) => (
               <li key={a.id} className="py-2 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium truncate">{a.id === 'ollama-local' ? 'Ollama' : a.provider}</div>
@@ -95,7 +99,7 @@ export const SetupView: React.FC = () => {
               </li>
             ))}
           </ul>
-          {ready === 0 && (
+          {!isDemo && ready === 0 && (
             <p className="text-[12px] text-[var(--color-text-muted)]">
               None is ready yet. Install one of these tools and look again, or{' '}
               <button type="button" onClick={() => finish('accounts')} className="text-[var(--color-primary-secondary)] underline cursor-pointer">

@@ -104,12 +104,46 @@ describe('the file of the desktop app', () => {
     expect(store().load()).toMatchObject({ state: null, problem: expect.any(String) });
     expect(fs.readFileSync(`${file()}.7.damaged`, 'utf8')).toBe('{broken');
   });
+  it('does not take a file it cannot open for a damaged one', () => {
+    fs.mkdirSync(file()); // The simplest thing that is there and cannot be read, on every system
+    expect(() => store().load()).toThrow();
+    expect(fs.readdirSync(box.root).filter((f) => f.startsWith('state'))).toEqual(['state.json']);
+  });
   it('does not touch the file of a newer version', () => {
     fs.writeFileSync(file(), '{"version":99}');
     const s = store();
-    expect(s.load()).toMatchObject({ state: null, problem: expect.any(String) });
+    expect(s.load()).toMatchObject({ state: null, problem: expect.any(String), locked: true });
     expect(s.save({ version: VERSION })).toMatchObject({ ok: false });
     expect(fs.readFileSync(file(), 'utf8')).toBe('{"version":99}');
+  });
+});
+
+describe('a state that the desktop app cannot give', () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('stops the start, and saving works after a second try', async () => {
+    const saveDiskState = vi.fn(async () => ({ ok: true }));
+    const loadDiskState = vi.fn().mockResolvedValueOnce({ ok: false, error: 'EBUSY' }).mockResolvedValue({ state: { version: VERSION, settings: { userName: 'Sam' } } });
+    vi.stubGlobal('window', { smartAi: { loadDiskState, saveDiskState } });
+    vi.stubGlobal('localStorage', storage());
+    const { loadState, storeState, canStore } = await import('../src/utils/realBridge');
+    await expect(loadState()).rejects.toThrow('EBUSY');
+    expect(saveDiskState).not.toHaveBeenCalled();
+    const { state } = await loadState();
+    expect(state.settings.userName).toBe('Sam');
+    expect(canStore()).toBe(true);
+    expect(await storeState(state)).toEqual({ ok: true });
+  });
+  it('is never written over when it is newer', async () => {
+    const saveDiskState = vi.fn();
+    vi.stubGlobal('window', { smartAi: { loadDiskState: async () => ({ state: null, problem: 'newer', locked: true }), saveDiskState } });
+    vi.stubGlobal('localStorage', storage());
+    const { loadState, storeState, canStore } = await import('../src/utils/realBridge');
+    const { state, problem } = await loadState();
+    expect([problem, state.settings.setupDone, canStore()]).toEqual(['newer', true, false]);
+    expect(await storeState(state)).toMatchObject({ ok: false });
+    expect(saveDiskState).not.toHaveBeenCalled();
   });
 });
 

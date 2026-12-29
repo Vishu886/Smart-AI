@@ -85,7 +85,7 @@ export const WritingBlockPanel: React.FC<WritingBlockPanelProps> = ({
   const panelContent = (
     <div
       className={`rounded-xl bg-[var(--color-card)] border border-[var(--color-border-hairline)] overflow-hidden flex flex-col ${
-        expanded ? 'w-full max-w-4xl max-h-[88vh] shadow-2xl' : 'my-2'
+        expanded ? 'w-full max-w-4xl max-h-[calc(88vh/var(--zoom,1))] shadow-2xl' : 'my-2'
       }`}
     >
       {/* Document Header */}

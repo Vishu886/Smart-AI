@@ -78,6 +78,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   } = useOrchestrator();
 
   const [isEditingName, setIsEditingName] = React.useState(false);
+  /** The chat whose delete button was pressed once. The second press deletes it. */
+  const [deleting, setDeleting] = React.useState<string | null>(null);
   const [nameDraft, setNameDraft] = React.useState(userName);
 
   React.useEffect(() => {
@@ -411,12 +413,18 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                             </button>
                             <button
                               onClick={() => {
-                                if (!thread.messages.length || window.confirm(`Delete "${thread.title}"? This cannot be undone.`)) deleteChat(thread.id);
+                                if (thread.messages.length && deleting !== thread.id) return setDeleting(thread.id);
+                                setDeleting(null);
+                                deleteChat(thread.id);
                               }}
-                              aria-label={`Delete ${thread.title}`}
-                              className="p-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--color-limit)] cursor-pointer"
+                              onBlur={() => setDeleting(null)}
+                              onKeyDown={(e) => e.key === 'Escape' && setDeleting(null)}
+                              aria-label={deleting === thread.id ? `Really delete ${thread.title}? This cannot be undone.` : `Delete ${thread.title}`}
+                              className={`p-0.5 cursor-pointer shrink-0 ${
+                                deleting === thread.id ? 'text-[var(--color-limit)] text-[11px] font-semibold' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--color-limit)]'
+                              }`}
                             >
-                              <Trash2 className="w-3 h-3" />
+                              {deleting === thread.id ? 'Delete?' : <Trash2 className="w-3 h-3" />}
                             </button>
                           </div>
                         ))}
